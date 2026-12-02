@@ -1,3 +1,10 @@
+# Photobooth frontend
+
+- Use the semantic tokens in `app/tokens.css` with Tailwind CSS v4 and the Radix-based shadcn components under `components/ui`.
+- Use Lucide icons with accessible names and respect reduced-motion preferences in Motion.
+- Keep canonical documents, local persistence, capture, and export behavior in the existing domain modules. Use targeted CSS for Fabric dimensions and photographic geometry.
+- Verify the public site and workspace routes independently. Follow `DESIGN.md` and `docs/UI_REDESIGN.md` for current interaction conventions.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

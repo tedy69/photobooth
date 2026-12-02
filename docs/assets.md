@@ -18,3 +18,19 @@ No new portrait or brand artwork was generated.
 The request size is 600 × 600 with the same center/face crop as the original demo.
 UI screenshots in output/ and the acceptance record show the actual running app,
 with sample mode selected. These are application evidence, not real user photos.
+
+The landing and featured template previews in `public/previews` reuse these six
+files. Each JPEG comes from the studio’s Fabric export for the corresponding
+template, resized for display. Other layouts use the same sample files and their
+template geometry in the browser.
+
+| Preview | Built-in template |
+| --- | --- |
+| `classic.jpg` | Classic strip |
+| `collage.jpg` | 3 × 3 Grid |
+| `editorial.jpg` | Editorial magazine |
+| `events.jpg` | Wedding |
+| `film.jpg` | Film Negative Strip |
+| `instant.jpg` | Single Instant |
+| `korean.jpg` | Life Four-Cuts |
+| `social.jpg` | Instagram Story |

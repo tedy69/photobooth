@@ -23,6 +23,10 @@ PORT=3000 HOSTNAME=127.0.0.1 npm start
 Next.js standalone output includes the /api/support server endpoint. Do not
 replace this deployment with a static export.
 
+The homepage introduces the studio at `/`. Use `/studio` to capture, import,
+or edit photos, `/templates` to choose a layout, and `/gallery` to reopen
+projects or view saved media on the current device.
+
 ## Verify
 
 ```sh
@@ -35,6 +39,9 @@ npm run test:e2e
 Run a production server at port 3020 for the browser tests, or set
 `PHOTOBOOTH_URL` to the candidate URL. Browser tests use fake camera devices and
 intercept support delivery; no unsolicited support messages are sent.
+Run `PHOTOBOOTH_BROWSER=webkit npm run test:e2e` after installing the Playwright
+WebKit browser for cross-browser checks. The synthetic camera recording fixtures
+in the full suite use Chromium flags.
 
 ## Capabilities and data
 
@@ -52,7 +59,8 @@ intercept support delivery; no unsolicited support messages are sent.
   controls home-screen installation.
 
 See [implementation status](docs/IMPLEMENTATION_STATUS.md), [design decisions](DESIGN.md),
-[asset provenance](docs/assets.md), and [deployment instructions](docs/deployment.md).
+[redesign verification](docs/UI_REDESIGN.md), [asset provenance](docs/assets.md),
+and [deployment instructions](docs/deployment.md).
 
 ## Support configuration
 

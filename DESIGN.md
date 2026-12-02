@@ -1,31 +1,75 @@
-# Photobooth studio
+# Photobooth Studio design
 
-Reading this as: a playful photo studio for people taking and making photo strips, in a paper-and-contact-sheet visual language. Dial: ENERGY 3 / RHYTHM 3 / MOTION 2.
+Photobooth is a small private darkroom for taking, editing, and keeping photos.
+The public site feels like a photography editorial. The studio borrows the
+viewfinder hierarchy of a camera and the working rhythm of a print editor.
+Photographs and print layouts provide the visual character.
 
-## Palette
+## Color and type
 
-Warm paper (#f5f3ec), ink (#20231f), and an off-white tool surface keep faces and finished strips dominant. A single citron accent (#e4ee81) marks the shutter and selected actions; its dark text remains readable. Dark mode uses charcoal (#20231f) and warm pale text (#f5f3ec), with the same accent. The existing purple camera logo stays intact because it is an approved asset. Existing colorful stickers and background choices belong to the photograph, not the application's chrome.
+| Role | Porcelain | Midnight |
+| --- | --- | --- |
+| Background | `#f7f6f2` | `#0b0d0d` |
+| Main surface | `#ffffff` | `#191b1b` |
+| Secondary surface | `#efeee9` | `#232626` |
+| Foreground | `#171717` | `#f7f6ef` |
+| Muted foreground | `#62625e` | `#abada4` |
+| Camera surface | `#101112` | `#090b0b` |
+| Primary action | `#ddf478` | `#ddf478` |
 
-## Typography
+Use app/tokens.css for surface, input, focus, danger, and success roles. Accent
+is reserved for the shutter, the next action, and the selected tool. Photo
+compositions use the saved document’s own colors.
 
-Georgia's broad, slightly nostalgic serif gives the studio heading the character of a printed photo caption. Arial and the user's system sans-serif keep controls, numbers, and translated text clear at small sizes. Use a fluid heading scale, sentence case, and normal tracking. Japanese and Chinese use system glyph fallbacks rather than downloading another font.
+Use Instrument Serif for editorial display, Geist for controls and text, and
+Geist Mono for measured dimensions and camera settings. The local font packages
+support offline use. Use system glyph fallback for CJK. Workspace headings are
+compact, and long translated labels can wrap.
 
-## Composition
+## Surfaces and spacing
 
-The desktop workspace puts a compact layout chooser next to a broad camera stage and a narrow, tangible strip preview. The edit view gives the actual composition most of the room and a tool panel its own column. At intermediate widths the layout choices become a horizontal grid and the stage shares space with the strip. At narrow widths the camera and current action come first, followed by choices and tools in normal document flow. Tools never cover the image. The gallery uses the real aspect ratios of saved strips; the support and legal pages use readable prose, not repeated feature cards.
+Use 4, 8, 12, 16, 20, 24, 32, 40, 48, and 64px spacing. Subordinate controls
+have a small radius. Grouping makes related actions easy to scan. The print,
+not its backing surface, gets the visible shadow. The main viewfinder uses a
+16px radius. Floating dialogs and drawers use elevation and clear inner
+contrast.
 
-## Spacing and shapes
+On public pages, the hero pairs typography with three real exports. Template
+cards use photo-filled prints with their actual proportions. The default
+motion is a small response when handling a print, switching context, or
+counting down. Respect reduced motion. The result is readable with all
+animation disabled.
 
-Use 4, 8, 12, 16, 24, 32, and 48px spacing steps. Tight spacing connects a label to its control; larger gaps separate capture, review, and editing. Buttons have a 6px radius, the camera stage 16px, and the physical strip square corners. A small shadow belongs only to the strip to distinguish a sheet of paper from the workspace. Equal layout buttons are comparison controls, not marketing cards.
+## Studio and library
 
-## Identity and assets
+The capture workspace keeps the viewfinder and shutter central. Desktop
+templates and the strip preview flank the camera. The mobile view puts the
+camera first, followed by the horizontal filmstrip, presets, and layout
+choices. Advanced capture settings use a desktop dialog and mobile drawer.
+Prefer visible feedback for camera permission, countdown, completion, and
+errors.
 
-The repeated motif is a printed contact sheet: numbered photo slots, photographic thumbnails, a narrow white margin, and a short caption beneath the strip. Layout miniatures illustrate actual slot geometry. Reuse /logo.svg, the existing SVG stickers and frames, and the six photographs already referenced by the original /demo. Store those samples locally and label them as sample photos. Do not introduce new portraits, branding, invented usage numbers, or testimonials. Screenshots document the running application.
+The editor keeps project actions above a neutral canvas. The tool rail changes
+the inspector while desktop panel resizing and zoom affect display dimensions
+only. Mobile contextual tools open a bottom drawer and preserve the editor
+document. File export groups Image, Print, Animation, and Files. The print
+preview shares page and placement calculations with the PDF generator.
 
-## Interaction and motion
+The library shows editable projects separately from finished media. Maintain
+true thumbnail proportions. Put media actions in menus and confirm deletion.
+Empty views explain whose photos are displayed and how to add one.
 
-Enable camera is always explicit. Permission, video readiness, countdown, captured shots, selection, composition loading, and export each have visible text states. Restrained transitions signal selection and a brief shutter flash signals capture; reduced motion suppresses those effects. No decorative loops. Essential sticker moves, resize, rotation, and removal have labelled controls alongside pointer and touch gestures. Preview and capture share a mirror switch. Composition coordinates and print dimensions stay fixed while only the Fabric viewport changes.
+## Component conventions
 
-## Copy and accessibility
+Use the adapted shadcn components in components/ui for buttons, dialogs,
+selection, menus, sliders, tabs, and resizing. Use Lucide for actionable
+symbols with an accessible name and an optional tooltip. Primary actions have
+an explicit verb. Use targeted CSS for viewfinder overlays, Fabric sizing,
+and print geometry. Those components may set CSS variables for measured
+dimensions.
 
-Use direct labels such as Enable camera, Take photo, Retake, Edit photo strip, and Download photo strip. Sample mode is explicitly selected and labelled. Camera and export errors name a recovery action. The eight languages remain selectable. Native buttons, labels, selects, disclosure elements, visible focus rings, 44px targets, status announcements, and a skip link support keyboard and touch use. The privacy page describes local photo processing, browser-local drafts and gallery storage, and support-form transmission to Web3Forms.
+Keep 44px targets for primary, navigation, and mobile controls. Use native
+heading order, visible focus, and persistent inline errors for recoverable
+problems. Transient success notifications describe completed work only.
+Surface unsupported hardware by showing just the active controls. Never imply
+an export, recording, or project persistence succeeded before it completes.
