@@ -1,6 +1,17 @@
 "use client";
-import { useEffect, useRef } from "react";
+
 import { useLanguage } from "@/hooks/use-language";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
 export default function ConfirmDialog({
   message,
   onConfirm,
@@ -10,37 +21,26 @@ export default function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const { copy } = useLanguage();
-  useEffect(() => {
-    ref.current?.showModal();
-    const dialog = ref.current;
-    return () => dialog?.close();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="confirm-dialog"
-      aria-labelledby="confirm-message"
-      onCancel={onClose}
-      onClose={onClose}
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      <p id="confirm-message">{message}</p>
-      <div className="action-row">
-        <button type="button" onClick={onClose} autoFocus>
-          {copy.cancel}
-        </button>
-        <button
-          className="primary"
-          type="button"
-          onClick={() => {
-            onConfirm();
-            onClose();
-          }}
-        >
-          {copy.confirm}
-        </button>
-      </div>
-    </dialog>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{copy.confirm}</AlertDialogTitle>
+          <AlertDialogDescription>{message}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{copy.cancel}</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>
+            {copy.confirm}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

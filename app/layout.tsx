@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { LanguageProvider } from "@/hooks/use-language";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
+import OfflineStatus from "@/components/offline-status";
 export const metadata: Metadata = {
   title: {
     default: "Photo Booth | A little photo studio",
@@ -27,8 +28,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f3ec" },
-    { media: "(prefers-color-scheme: dark)", color: "#20231f" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f6f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0d0d" },
   ],
 };
 export default function RootLayout({
@@ -47,7 +48,10 @@ export default function RootLayout({
         >
           <LanguageProvider>
             <Header />
-            <main id="main-content">{children}</main>
+            <main id="main-content">
+              <OfflineStatus />
+              {children}
+            </main>
             <Footer />
           </LanguageProvider>
         </ThemeProvider>

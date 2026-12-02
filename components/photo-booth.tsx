@@ -2,16 +2,19 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useReducer,
   useRef,
   useState,
 } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { consumeStudioIntent } from "@/lib/studio-intent";
 import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
 import { useCamera } from "@/hooks/use-camera";
-import { usePhotoGallery, type GalleryPhoto } from "@/hooks/use-photo-gallery";
+import { usePhotoGallery } from "@/hooks/use-photo-gallery";
 import { templates, toLegacyTemplate } from "@/lib/templates";
 import { getStudioTemplate } from "@/engine/composition/templates";
 import { createStudioDocument } from "@/engine/composition/document";
@@ -22,7 +25,7 @@ import {
   type ResolutionPreset,
 } from "@/lib/camera-utils";
 import { playCountdownBeep, playShutterSound } from "@/lib/audio-cues";
-import { FILTER_PRESETS, getFilterPreset } from "@/engine/filters/presets";
+import { getFilterPreset } from "@/engine/filters/presets";
 import { filterConfigToCss } from "@/engine/filters/pipeline";
 import { LEGACY_GALLERY_KEY } from "@/storage/migration";
 import { useStudioDraft } from "@/hooks/use-studio-draft";
@@ -45,16 +48,27 @@ import {
 import TemplateSelector from "./template-selector";
 import StripPreview from "./strip-preview";
 import ConfirmDialog from "./confirm-dialog";
-import StudioExport, { type ExtraExport } from "./studio-export";
-import OfflineStatus from "./offline-status";
+import StudioExport, {
+  type ExtraExport,
+  type ExportFormat,
+} from "./studio-export";
 import CameraHardware from "./camera-hardware";
+import SessionFilmstrip from "@/components/camera/session-filmstrip";
+import FilterCarousel from "@/components/camera/filter-carousel";
+import Countdown from "@/components/camera/countdown";
+import GalleryWorkspace from "@/components/gallery/gallery-workspace";
+import { AdaptiveDialog } from "@/components/shared/adaptive-dialog";
+import { Button } from "@/components/ui/button";
+import StudioCommands from "@/components/studio/studio-commands";
+import { Toaster, toast } from "sonner";
+import { useTheme } from "next-themes";
+import { Aperture, ImagePlus, Settings2 } from "lucide-react";
 import type {
   FilterPresetId,
   StudioDocument,
   StudioTemplate,
 } from "@/types/studio";
 
-type ExportFormat = "png" | "jpeg" | "webp";
 type MotionPreview = {
   blob: Blob;
   src: string;
@@ -75,12 +89,16 @@ export default function PhotoBooth({
   initialTemplateId = initialSession.templateId,
   title,
   intro,
+  path,
 }: {
   demo?: boolean;
   initialTemplateId?: string;
   title?: string;
   intro?: string;
+  path?: "/studio" | "/gallery";
 }) {
+  const router = useRouter();
+  const { resolvedTheme } = useTheme();
   const { t, copy, language } = useLanguage();
   const actions = getStudioActions(language);
   const [videoRef, camera] = useCamera();
@@ -89,7 +107,9 @@ export default function PhotoBooth({
     ...initialSession,
     templateId: initialTemplateId,
   });
-  const [phase, setPhase] = useState<"capture" | "edit" | "gallery">("capture");
+  const [phase, setPhase] = useState<"capture" | "edit" | "gallery">(
+    path === "/gallery" ? "gallery" : "capture",
+  );
   const [mode, setMode] = useState<"camera" | "sample">("camera");
   const [mirror, setMirror] = useState(true);
   const [frameRate, setFrameRate] = useState<number | undefined>();
@@ -98,6 +118,10 @@ export default function PhotoBooth({
   const [captureSound, setCaptureSound] = useState(false);
   const [flashEnabled, setFlashEnabled] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [captureKind, setCaptureKind] = useState<
+    "photo" | "strip" | "gif" | "video"
+  >("photo");
   const [livePreset, setLivePreset] = useState<FilterPresetId | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -112,6 +136,7 @@ export default function PhotoBooth({
   } | null>(null);
   const [projectBusy, setProjectBusy] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<StudioTemplate[]>([]);
+  const [builderOpen, setBuilderOpen] = useState(false);
   const composition = useEditorStore((state) => state.document);
   const canUndo = useEditorStore((state) => state.past.length > 0);
   const canRedo = useEditorStore((state) => state.future.length > 0);
@@ -119,7 +144,6 @@ export default function PhotoBooth({
     useEditorStore.getState();
   const [editorSources, setEditorSources] = useState<string[]>([]);
   const importInput = useRef<HTMLInputElement>(null);
-  const archiveInput = useRef<HTMLInputElement>(null);
   const capturePanel = useRef<HTMLElement>(null);
   const shutterButton = useRef<HTMLButtonElement>(null);
   const replacementIndex = useRef<number | null>(null);
@@ -138,19 +162,15 @@ export default function PhotoBooth({
     format: ExportFormat;
   } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [dialog, setDialog] = useState<{
     message: string;
     action: () => void;
   } | null>(null);
-  const [viewPhoto, setViewPhoto] = useState<GalleryPhoto | null>(null);
   const [motion, setMotion] = useState<MotionPreview | null>(null);
   const [videoSupported, setVideoSupported] = useState(false);
   const [motionProgress, setMotionProgress] = useState<string | null>(null);
   const [savingMotion, setSavingMotion] = useState(false);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [gallerySearch, setGallerySearch] = useState("");
-  const [gallerySearchApplied, setGallerySearchApplied] = useState("");
-  const [storageFeedback, setStorageFeedback] = useState("");
   const work = useRef<AbortController | null>(null);
   const exportWork = useRef<AbortController | null>(null);
   const exportLock = useRef(false);
@@ -258,7 +278,12 @@ export default function PhotoBooth({
   }, []);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
+      if (
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], dialog[open]',
+        )
+      )
+        return;
       if (event.key === "Escape" && work.current) {
         event.preventDefault();
         cancelCapture();
@@ -321,6 +346,7 @@ export default function PhotoBooth({
     setPhase("capture");
     setMode("camera");
     setLivePreset(null);
+    setCaptureKind("photo");
     setMessage(null);
     setProjectMessage(null);
     setShareFile(null);
@@ -394,10 +420,13 @@ export default function PhotoBooth({
       importInput.current.click();
     }
   };
-  const importPhotos = async (files: File[], index: number | null) => {
+  const importPhotos = async (
+    files: File[],
+    index: number | null,
+    slotCount = template.photoCount,
+  ) => {
     if (work.current || files.length === 0) return;
-    const available =
-      index === null ? template.photoCount - session.photos.length : 1;
+    const available = index === null ? slotCount - session.photos.length : 1;
     if (available <= 0) return;
     const controller = new AbortController();
     work.current = controller;
@@ -425,14 +454,11 @@ export default function PhotoBooth({
         dispatch({
           type: "importMany",
           srcs: sources,
-          count: template.photoCount,
+          count: slotCount,
         });
       else if (sources[0])
         dispatch({ type: "replace", index, src: sources[0] });
-      if (
-        sources.length &&
-        session.photos.length + sources.length >= template.photoCount
-      )
+      if (sources.length && session.photos.length + sources.length >= slotCount)
         camera.stopCamera();
       if (files.length > available)
         errors.push(
@@ -761,6 +787,11 @@ export default function PhotoBooth({
     camera.stopCamera();
     setPhase("gallery");
     setMessage(null);
+    if (path === "/studio") router.push("/gallery", { scroll: false });
+  };
+  const returnToStudio = () => {
+    setPhase(composition && complete ? "edit" : "capture");
+    if (path === "/gallery") router.push("/studio", { scroll: false });
   };
   const applyWorkspace = (workspace: WorkspaceSnapshot) => {
     cancelCapture();
@@ -779,14 +810,31 @@ export default function PhotoBooth({
     setMessage(null);
     setProjectMessage(null);
     draft.accept();
+    if (path === "/gallery") router.push("/studio", { scroll: false });
   };
   const saveProject = async () => {
     if (!composition || projectBusy) return;
     setProjectBusy(true);
     setProjectMessage(null);
     try {
-      await persistWorkspaceProject(snapshot, workspaceAssets);
+      const thumbnail = await import("@/engine/rendering/fabric-renderer")
+        .then(({ exportStudioDocumentBlob }) =>
+          exportStudioDocumentBlob(composition, {
+            format: "png",
+            multiplier: 0.25,
+            customTemplates,
+          }),
+        )
+        .then((result) => result.blob)
+        .catch(() => undefined);
+      await persistWorkspaceProject(
+        snapshot,
+        workspaceAssets,
+        undefined,
+        thumbnail,
+      );
       setProjectMessage({ text: actions.projectSaved });
+      toast.success("Project saved");
       void gallery.load();
     } catch {
       setProjectMessage({
@@ -882,6 +930,40 @@ export default function PhotoBooth({
     setPhase("capture");
     setMessage(null);
   };
+  const syncEntry = useEffectEvent(() => {
+    if (path === "/gallery") {
+      openGallery();
+      return;
+    }
+    if (path !== "/studio") return;
+    if (phase === "gallery") returnToStudio();
+    const query = new URLSearchParams(window.location.search);
+    const templateId = query.get("template");
+    if (query.has("builder") && phase === "capture") setBuilderOpen(true);
+    if (
+      templateId &&
+      templateId !== session.templateId &&
+      getStudioTemplate(templateId, customTemplates).id === templateId
+    ) {
+      askReset(templateId);
+    }
+    const intent = consumeStudioIntent();
+    if (intent?.type === "camera") void camera.startCamera({ frameRate });
+    if (intent?.type === "import" && session.photos.length === 0) {
+      const recommended =
+        ["1x1", "2x1-strip", "3x1", "4x1", "2x3", "2x3"][
+          intent.files.length - 1
+        ] ?? (intent.files.length <= 9 ? "grid-3x3" : "grid-3x4");
+      const requested = getStudioTemplate(recommended);
+      dispatch({ type: "reset", templateId: requested.id });
+      void importPhotos(intent.files, null, requested.photoCount);
+    }
+  });
+  useEffect(() => {
+    if (!path) return;
+    const timer = window.setTimeout(() => syncEntry(), 0);
+    return () => window.clearTimeout(timer);
+  }, [path]);
   const status =
     mode === "sample"
       ? copy.sampleLabel
@@ -891,8 +973,12 @@ export default function PhotoBooth({
           ? copy.requesting
           : copy.off;
   return (
-    <div className="studio-shell">
-      <OfflineStatus />
+    <div className="studio-shell" data-phase={phase}>
+      <Toaster
+        theme={resolvedTheme === "dark" ? "dark" : "light"}
+        position="bottom-right"
+        visibleToasts={2}
+      />
       <div className="studio-heading">
         <div>
           <h1>
@@ -900,7 +986,7 @@ export default function PhotoBooth({
               ? copy.editTitle
               : phase === "gallery"
                 ? t.gallery
-                : (title ?? copy.headline)}
+                : (title ?? (path ? copy.studio : copy.headline))}
           </h1>
           <p>
             {phase === "edit"
@@ -916,9 +1002,7 @@ export default function PhotoBooth({
           <button
             type="button"
             aria-pressed={phase !== "gallery"}
-            onClick={() =>
-              setPhase(composition && complete ? "edit" : "capture")
-            }
+            onClick={returnToStudio}
           >
             {copy.studio}
           </button>
@@ -929,6 +1013,76 @@ export default function PhotoBooth({
           >
             {t.gallery} <span>{gallery.galleryTotal}</span>
           </button>
+          <StudioCommands
+            actions={[
+              ...(phase === "gallery"
+                ? [{ label: copy.studio, run: returnToStudio }]
+                : [{ label: t.gallery, run: openGallery }]),
+              ...(phase === "capture" && !busy
+                ? [
+                    ...(!complete
+                      ? [
+                          {
+                            label: actions.importPhotos,
+                            run: () => openPhotoPicker(),
+                          },
+                        ]
+                      : []),
+                    ...(mode === "camera" &&
+                    camera.status !== "ready" &&
+                    camera.status !== "requesting"
+                      ? [
+                          {
+                            label: copy.enable,
+                            run: () => void camera.startCamera({ frameRate }),
+                          },
+                        ]
+                      : []),
+                    ...(camera.status === "ready" || mode === "sample"
+                      ? [
+                          {
+                            label: t.takePhoto,
+                            shortcut: "Space",
+                            run: () => shutterButton.current?.click(),
+                          },
+                        ]
+                      : []),
+                  ]
+                : []),
+              ...(phase === "edit" && !exporting
+                ? [
+                    ...(canUndo
+                      ? [
+                          {
+                            label: actions.undo,
+                            shortcut: "Ctrl/⌘ Z",
+                            run: undo,
+                          },
+                        ]
+                      : []),
+                    ...(canRedo
+                      ? [
+                          {
+                            label: actions.redo,
+                            shortcut: "Ctrl/⌘ Shift Z",
+                            run: redo,
+                          },
+                        ]
+                      : []),
+                    ...(gallery.loaded && !projectBusy
+                      ? [
+                          {
+                            label: actions.saveProject,
+                            shortcut: "Ctrl/⌘ S",
+                            run: () => void saveProject(),
+                          },
+                        ]
+                      : []),
+                    { label: "Export", run: () => setExportOpen(true) },
+                  ]
+                : []),
+            ]}
+          />
         </div>
       </div>
       {draft.candidate && (
@@ -1002,6 +1156,8 @@ export default function PhotoBooth({
               onSelectTemplate={askReset}
               disabled={busy}
               customTemplates={customTemplates}
+              showBuilder={builderOpen}
+              setShowBuilder={setBuilderOpen}
               onSaveCustomTemplate={
                 gallery.loaded && !gallery.error
                   ? async (newTemplate) => {
@@ -1109,12 +1265,9 @@ export default function PhotoBooth({
                     />
                   )}
                   <div className="camera-empty-content">
-                    <img
-                      className="camera-mark"
-                      src="/logo.svg"
-                      width="54"
-                      height="54"
-                      alt=""
+                    <Aperture
+                      className="camera-mark size-10"
+                      aria-hidden="true"
                     />
                     <h2>
                       {camera.status === "requesting"
@@ -1160,15 +1313,67 @@ export default function PhotoBooth({
                   </div>
                 </div>
               )}
-              {remaining !== null && (
-                <span className="countdown" role="status" aria-live="assertive">
-                  {remaining}
-                </span>
-              )}
+              {remaining !== null && <Countdown remaining={remaining} />}
               {showGrid && (camera.status === "ready" || mode === "sample") && (
                 <div className="camera-grid" aria-hidden="true" />
               )}
             </div>
+            {!complete && (
+              <div
+                className="camera-mode-rail"
+                aria-label="Capture mode"
+                role="group"
+              >
+                <Button
+                  variant={captureKind === "photo" ? "default" : "ghost"}
+                  className="h-11"
+                  aria-pressed={captureKind === "photo"}
+                  disabled={busy}
+                  onClick={() => setCaptureKind("photo")}
+                >
+                  Photo
+                </Button>
+                {template.photoCount > 1 && session.retakeIndex === null && (
+                  <Button
+                    variant={captureKind === "strip" ? "default" : "ghost"}
+                    className="h-11"
+                    aria-pressed={captureKind === "strip"}
+                    disabled={busy}
+                    onClick={() => setCaptureKind("strip")}
+                  >
+                    Photo strip
+                  </Button>
+                )}
+                {camera.status === "ready" &&
+                  mode === "camera" &&
+                  session.retakeIndex === null && (
+                    <>
+                      <Button
+                        variant={captureKind === "gif" ? "default" : "ghost"}
+                        className="h-11"
+                        aria-pressed={captureKind === "gif"}
+                        disabled={busy}
+                        onClick={() => setCaptureKind("gif")}
+                      >
+                        GIF
+                      </Button>
+                      {videoSupported && (
+                        <Button
+                          variant={
+                            captureKind === "video" ? "default" : "ghost"
+                          }
+                          className="h-11"
+                          aria-pressed={captureKind === "video"}
+                          disabled={busy}
+                          onClick={() => setCaptureKind("video")}
+                        >
+                          Video
+                        </Button>
+                      )}
+                    </>
+                  )}
+              </div>
+            )}
             <div className="capture-actions">
               {busy ? (
                 <button
@@ -1184,16 +1389,32 @@ export default function PhotoBooth({
                 </button>
               ) : (
                 <>
-                  <button
+                  <Button
                     type="button"
                     className="primary shutter-button"
                     ref={shutterButton}
                     disabled={mode !== "sample" && camera.status !== "ready"}
-                    onClick={() => void capture(false)}
+                    onClick={() => {
+                      if (
+                        session.retakeIndex === null &&
+                        mode === "camera" &&
+                        (captureKind === "gif" || captureKind === "video")
+                      ) {
+                        void captureMotion(captureKind);
+                      } else void capture(captureKind === "strip");
+                    }}
                   >
                     <span className="shutter-dot" aria-hidden="true" />
-                    {session.retakeIndex !== null ? t.retake : t.takePhoto}
-                  </button>
+                    {session.retakeIndex !== null
+                      ? t.retake
+                      : mode === "camera" && captureKind === "gif"
+                        ? "Capture GIF"
+                        : mode === "camera" && captureKind === "video"
+                          ? "Record video"
+                          : captureKind === "strip"
+                            ? "Capture photo strip"
+                            : t.takePhoto}
+                  </Button>
                   {template.photoCount > 1 && session.retakeIndex === null && (
                     <button
                       type="button"
@@ -1208,11 +1429,16 @@ export default function PhotoBooth({
                 </>
               )}
               {!complete && !busy && (
-                <button type="button" onClick={() => openPhotoPicker()}>
+                <Button
+                  variant="outline"
+                  className="h-11"
+                  onClick={() => openPhotoPicker()}
+                >
+                  <ImagePlus aria-hidden="true" />
                   {session.retakeIndex === null
                     ? actions.importPhotos
                     : actions.importReplacement}
-                </button>
+                </Button>
               )}
               {(session.photos.length > 0 || mode === "sample") && (
                 <button
@@ -1224,76 +1450,17 @@ export default function PhotoBooth({
                 </button>
               )}
             </div>
-            <div className="photo-tray" aria-label={copy.previewTitle}>
-              {Array.from({ length: template.photoCount }, (_, i) => (
-                <div
-                  key={i}
-                  className={`photo-slot ${session.retakeIndex === i ? "retaking" : ""}`}
-                >
-                  {session.photos[i] ? (
-                    <>
-                      <img
-                        src={session.photos[i]}
-                        alt={`${copy.progress} ${i + 1}`}
-                        style={{ filter: liveFilter }}
-                      />
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => retake(i)}
-                        aria-label={`${t.retake} ${i + 1}`}
-                      >
-                        {t.retake} {i + 1}
-                      </button>
-                      <div className="slot-actions">
-                        <button
-                          disabled={busy}
-                          type="button"
-                          aria-label={`${actions.replacePhoto} ${i + 1}`}
-                          onClick={() => openPhotoPicker(i)}
-                        >
-                          {actions.replace}
-                        </button>
-                        {i > 0 && (
-                          <button
-                            disabled={busy}
-                            type="button"
-                            aria-label={`${actions.movePhoto} ${i + 1} ${actions.earlier}`}
-                            onClick={() =>
-                              dispatch({
-                                type: "reorder",
-                                fromIndex: i,
-                                toIndex: i - 1,
-                              })
-                            }
-                          >
-                            ←
-                          </button>
-                        )}
-                        {i < session.photos.length - 1 && (
-                          <button
-                            disabled={busy}
-                            type="button"
-                            aria-label={`${actions.movePhoto} ${i + 1} ${actions.later}`}
-                            onClick={() =>
-                              dispatch({
-                                type: "reorder",
-                                fromIndex: i,
-                                toIndex: i + 1,
-                              })
-                            }
-                          >
-                            →
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <span>{String(i + 1).padStart(2, "0")}</span>
-                  )}
-                </div>
-              ))}
-            </div>
+            <SessionFilmstrip
+              session={session}
+              count={template.photoCount}
+              busy={busy}
+              filter={liveFilter}
+              retake={retake}
+              replace={openPhotoPicker}
+              reorder={(fromIndex, toIndex) =>
+                dispatch({ type: "reorder", fromIndex, toIndex })
+              }
+            />
             {!complete && (
               <div className="capture-options">
                 <label>
@@ -1438,109 +1605,117 @@ export default function PhotoBooth({
               </section>
             )}
             {!complete && (
-              <details className="capture-settings">
-                <summary>{actions.captureSettings}</summary>
-                <div className="capture-options">
-                  <label>
-                    {actions.previewFilter}
-                    <select
-                      disabled={busy || session.photos.length > 0}
-                      value={capturePreset.id}
-                      onChange={(event) =>
-                        setLivePreset(event.target.value as FilterPresetId)
-                      }
-                    >
-                      {FILTER_PRESETS.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {template.photoCount > 1 && (
-                    <label>
-                      Seconds between photos
+              <div className="capture-extra">
+                <FilterCarousel
+                  label={actions.previewFilter}
+                  value={capturePreset.id}
+                  onChange={setLivePreset}
+                  disabled={busy || session.photos.length > 0}
+                />
+                <AdaptiveDialog
+                  title={actions.captureSettings}
+                  description="Adjust timing and the viewfinder for this session."
+                  open={settingsOpen}
+                  onOpenChange={setSettingsOpen}
+                  trigger={
+                    <Button variant="outline" className="h-11">
+                      <Settings2 aria-hidden="true" />
+                      {actions.captureSettings}
+                    </Button>
+                  }
+                >
+                  <div className="capture-options">
+                    {template.photoCount > 1 && (
+                      <label>
+                        Seconds between photos
+                        <input
+                          type="number"
+                          min={1}
+                          max={30}
+                          value={autoInterval}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const next = event.currentTarget.valueAsNumber;
+                            if (Number.isFinite(next))
+                              setAutoInterval(
+                                Math.min(30, Math.max(1, Math.round(next))),
+                              );
+                          }}
+                        />
+                      </label>
+                    )}
+                    <label className="checkbox-label">
                       <input
-                        type="number"
-                        min={1}
-                        max={30}
-                        value={autoInterval}
-                        disabled={busy}
-                        onChange={(event) => {
-                          const next = event.currentTarget.valueAsNumber;
-                          if (Number.isFinite(next))
-                            setAutoInterval(
-                              Math.min(30, Math.max(1, Math.round(next))),
-                            );
-                        }}
-                      />
+                        type="checkbox"
+                        checked={showGrid}
+                        onChange={(event) => setShowGrid(event.target.checked)}
+                      />{" "}
+                      {actions.grid}
                     </label>
-                  )}
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={showGrid}
-                      onChange={(event) => setShowGrid(event.target.checked)}
-                    />{" "}
-                    {actions.grid}
-                  </label>
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      disabled={busy}
-                      checked={captureSound}
-                      onChange={(event) =>
-                        setCaptureSound(event.target.checked)
-                      }
-                    />{" "}
-                    {actions.sounds}
-                  </label>
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      disabled={busy}
-                      checked={flashEnabled}
-                      onChange={(event) =>
-                        setFlashEnabled(event.target.checked)
-                      }
-                    />{" "}
-                    {actions.flash}
-                  </label>
-                  {exportCapabilities.fullscreen && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const request = document.fullscreenElement
-                          ? document.exitFullscreen()
-                          : capturePanel.current?.requestFullscreen();
-                        void request?.catch(() => setMessage("capture"));
-                      }}
-                    >
-                      Toggle fullscreen
-                    </button>
-                  )}
-                  {camera.status === "ready" && mode === "camera" && (
-                    <>
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        checked={captureSound}
+                        onChange={(event) =>
+                          setCaptureSound(event.target.checked)
+                        }
+                      />{" "}
+                      {actions.sounds}
+                    </label>
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        checked={flashEnabled}
+                        onChange={(event) =>
+                          setFlashEnabled(event.target.checked)
+                        }
+                      />{" "}
+                      {actions.flash}
+                    </label>
+                    {exportCapabilities.fullscreen && (
                       <button
                         type="button"
-                        disabled={busy}
-                        onClick={() => void captureMotion("gif")}
+                        onClick={() => {
+                          const request = document.fullscreenElement
+                            ? document.exitFullscreen()
+                            : capturePanel.current?.requestFullscreen();
+                          void request?.catch(() => setMessage("capture"));
+                        }}
                       >
-                        Capture 2-second GIF
+                        Toggle fullscreen
                       </button>
-                      {videoSupported && (
+                    )}
+                    {camera.status === "ready" && mode === "camera" && (
+                      <>
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void captureMotion("video")}
+                          onClick={() => {
+                            setSettingsOpen(false);
+                            void captureMotion("gif");
+                          }}
                         >
-                          Record 3-second clip
+                          Capture 2-second GIF
                         </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </details>
+                        {videoSupported && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setSettingsOpen(false);
+                              void captureMotion("video");
+                            }}
+                          >
+                            Record 3-second clip
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </AdaptiveDialog>
+              </div>
             )}
           </section>
           <aside className="strip-panel" aria-labelledby="strip-heading">
@@ -1621,63 +1796,57 @@ export default function PhotoBooth({
                 : () => void saveProject()
             }
             onExportArchive={exporting ? undefined : downloadProjectBackup}
+            onExport={() => setExportOpen(true)}
             customTemplates={customTemplates}
           />
-          <div className="export-bar">
-            <label>
-              {copy.format}
-              <select
-                aria-label={copy.format}
-                value={format}
-                onChange={(event) =>
-                  setFormat(event.target.value as ExportFormat)
-                }
-                disabled={exporting}
-              >
-                <option value="png">PNG</option>
-                <option value="jpeg">JPEG</option>
-                {exportCapabilities.webp && <option value="webp">WebP</option>}
-              </select>
-            </label>
-            <label>
-              {actions.exportSize}
-              <select
-                value={scale}
-                disabled={exporting}
-                onChange={(event) => setScale(Number(event.target.value))}
-              >
-                <option value={1}>{actions.actualSize}</option>
-                <option value={2}>{actions.highResolution}</option>
-              </select>
-            </label>
-            <button
-              type="button"
+          <div className="export-bar export-quick-actions">
+            <Button
+              variant="outline"
+              className="h-11"
               disabled={exporting || !gallery.loaded || gallery.error}
-              onClick={() => void exportPhoto("gallery")}
+              onClick={() => exportPhoto("gallery")}
             >
-              {exporting ? t.processing : t.saveToGallery}
-            </button>
-            <button
-              type="button"
-              className="primary"
+              {t.saveToGallery}
+            </Button>
+            <Button
+              className="h-11"
               disabled={exporting}
-              onClick={() => void exportPhoto("download")}
+              onClick={() => exportPhoto("download")}
             >
-              {exporting ? t.processing : t.downloadStrip}
-            </button>
+              {t.downloadStrip}
+            </Button>
+            {exporting && !exportOpen && (
+              <Button
+                variant="outline"
+                onClick={() => exportWork.current?.abort()}
+              >
+                Cancel export
+              </Button>
+            )}
           </div>
-          <StudioExport
-            disabled={exporting}
-            photoCount={session.photos.length}
-            shareAvailable={exportCapabilities.share}
-            preparedShare={Boolean(preparedShare)}
-            onExport={exportExtra}
-            onShare={() => void sharePreparedFile()}
-          />
-          {exporting && (
-            <button type="button" onClick={() => exportWork.current?.abort()}>
-              Cancel export
-            </button>
+          {exportOpen && (
+            <StudioExport
+              open={exportOpen}
+              onOpenChange={setExportOpen}
+              doc={composition}
+              templates={customTemplates}
+              disabled={exporting}
+              photoCount={session.photos.length}
+              format={format}
+              setFormat={setFormat}
+              scale={scale}
+              setScale={setScale}
+              webp={exportCapabilities.webp}
+              shareAvailable={exportCapabilities.share}
+              preparedShare={Boolean(preparedShare)}
+              canSave={gallery.loaded && !gallery.error}
+              onSave={() => exportPhoto("gallery")}
+              onDownload={() => exportPhoto("download")}
+              onBackup={downloadProjectBackup}
+              onExport={exportExtra}
+              onShare={() => void sharePreparedFile()}
+              onCancel={() => exportWork.current?.abort()}
+            />
           )}
           <p className="quiet-note" aria-live="polite">
             {draft.status === "saving"
@@ -1695,280 +1864,29 @@ export default function PhotoBooth({
         </>
       )}
       {phase === "gallery" && (
-        <section className="gallery-panel" aria-label={t.gallery}>
-          <input
-            type="file"
-            hidden
-            ref={archiveInput}
-            accept=".zip,application/zip"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (!file) return;
-              if (session.photos.length) {
-                setDialog({
-                  message:
-                    "Import this project and replace the current session?",
-                  action: () => void openArchive(file),
-                });
-              } else void openArchive(file);
-            }}
-          />
-          <button
-            className="text-button"
-            type="button"
-            disabled={projectBusy}
-            onClick={() => archiveInput.current?.click()}
-          >
-            {actions.importBackup}
-          </button>
-          {gallery.galleryTotal > 0 && (
-            <form
-              className="action-row gallery-toolbar"
-              role="search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setGallerySearchApplied(gallerySearch.trim());
-                void gallery.filterGallery({
-                  search: gallerySearch.trim(),
-                  favoritesOnly,
-                });
-              }}
-            >
-              <label>
-                Search saved photos
-                <input
-                  type="search"
-                  value={gallerySearch}
-                  onChange={(event) => setGallerySearch(event.target.value)}
-                />
-              </label>
-              <button type="submit">Search</button>
-              <button
-                type="button"
-                aria-pressed={favoritesOnly}
-                onClick={() => {
-                  setFavoritesOnly(!favoritesOnly);
-                  void gallery.filterGallery({
-                    search: gallerySearchApplied,
-                    favoritesOnly: !favoritesOnly,
-                  });
-                }}
-              >
-                Favorites
-              </button>
-            </form>
-          )}
-          {gallery.projects.length > 0 && (
-            <section
-              aria-labelledby="project-heading"
-              className="gallery-projects"
-            >
-              <h2 id="project-heading">{actions.projects}</h2>
-              <ul>
-                {gallery.projects.map((project) => (
-                  <li key={project.id}>
-                    <strong>{project.name}</strong>
-                    <div className="action-row">
-                      <button
-                        type="button"
-                        disabled={projectBusy || exporting}
-                        onClick={() => {
-                          if (session.photos.length) {
-                            setDialog({
-                              message:
-                                "Open this project and replace the current session?",
-                              action: () => void openProject(project),
-                            });
-                          } else void openProject(project);
-                        }}
-                      >
-                        {actions.openProject}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDialog({
-                            message: "Delete this saved project?",
-                            action: () =>
-                              void gallery.removeProject(project.id),
-                          })
-                        }
-                      >
-                        {t.delete}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {(gallery.migrationReport?.status === "partial" ||
-            gallery.migrationReport?.status === "failed") && (
-            <div className="feedback error" role="alert">
-              <p>
-                Some legacy photos could not be moved. The original gallery data
-                is still in this browser.
-              </p>
-              {gallery.migrationReport.errors.slice(0, 3).map((error) => (
-                <p key={error}>{error}</p>
-              ))}
-              <div className="action-row">
-                <button
-                  type="button"
-                  onClick={() => void downloadLegacyGallery()}
-                >
-                  Download legacy gallery data
-                </button>
-                <button type="button" onClick={() => void gallery.load()}>
-                  {copy.storageRetry}
-                </button>
-              </div>
-            </div>
-          )}
-          {gallery.error && gallery.galleryPhotos.length > 0 && (
-            <div className="feedback error" role="alert">
-              <p>{copy.galleryError}</p>
-              <button onClick={gallery.load}>{copy.storageRetry}</button>
-            </div>
-          )}
-          {!gallery.loaded ? (
-            <p role="status">{t.processing}</p>
-          ) : gallery.error && gallery.galleryPhotos.length === 0 ? (
-            <div className="empty-gallery">
-              <p role="alert">{copy.galleryError}</p>
-              <button onClick={gallery.load}>{copy.storageRetry}</button>
-            </div>
-          ) : gallery.galleryPhotos.length === 0 ? (
-            <div className="empty-gallery">
-              {gallery.galleryTotal ? (
-                <h2>No saved photos match this filter.</h2>
-              ) : (
-                <>
-                  <h2>{t.galleryEmpty}</h2>
-                  <p>{copy.emptyHelp}</p>
-                  <button
-                    className="primary"
-                    onClick={() => setPhase(composition ? "edit" : "capture")}
-                  >
-                    {copy.studio}
-                  </button>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="gallery-grid">
-              {gallery.galleryPhotos.map((photo) => (
-                <article key={photo.id}>
-                  <button
-                    type="button"
-                    className="gallery-image"
-                    onClick={() => setViewPhoto(photo)}
-                    aria-label={t.view}
-                  >
-                    {photo.kind === "video" ? (
-                      <video
-                        src={photo.src}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        aria-label={photo.title}
-                      />
-                    ) : (
-                      <img
-                        src={photo.thumbnailSrc}
-                        alt={copy.previewTitle}
-                        loading="lazy"
-                      />
-                    )}
-                  </button>
-                  <p>
-                    {new Intl.DateTimeFormat(language, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(photo.timestamp)}
-                    {photo.metadata?.sample && (
-                      <span> · {copy.sampleLabel}</span>
-                    )}
-                  </p>
-                  <div className="action-row">
-                    <button
-                      type="button"
-                      aria-pressed={photo.favorite}
-                      onClick={() => void gallery.toggleFavorite(photo.id)}
-                    >
-                      Favorite
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void import("@/lib/composition").then(
-                          ({ downloadImage }) =>
-                            downloadImage(
-                              photo.src,
-                              `${photo.id}.${photo.format === "jpeg" ? "jpg" : photo.format}`,
-                            ),
-                        )
-                      }
-                    >
-                      {t.download}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDialog({
-                          message: copy.deleteConfirm,
-                          action: () => gallery.deleteFromGallery(photo.id),
-                        })
-                      }
-                    >
-                      {t.delete}
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-          {gallery.matchingTotal > gallery.galleryPhotos.length && (
-            <button type="button" onClick={() => void gallery.loadMore()}>
-              Load more photos
-            </button>
-          )}
-          {gallery.quotaInfo && (
-            <details className="gallery-storage">
-              <summary>Browser storage</summary>
-              <p>
-                {(gallery.quotaInfo.usageBytes / 1024 ** 2).toLocaleString(
-                  language,
-                  { maximumFractionDigits: 1 },
-                )}{" "}
-                MB used for this site.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  void gallery
-                    .runStorageCleanup()
-                    .then((count) =>
-                      setStorageFeedback(
-                        count === 0
-                          ? "No unused files found."
-                          : `Removed ${count} unused file${count === 1 ? "" : "s"}.`,
-                      ),
-                    )
-                    .catch(() =>
-                      setStorageFeedback("Could not clean up browser storage."),
-                    );
-                }}
-              >
-                Clean up unused files
-              </button>
-              <p className="quiet-note" aria-live="polite">
-                {storageFeedback}
-              </p>
-            </details>
-          )}
-        </section>
+        <GalleryWorkspace
+          gallery={gallery}
+          projectBusy={projectBusy || exporting}
+          onImport={(file) => {
+            if (session.photos.length)
+              setDialog({
+                message: "Import this project and replace the current session?",
+                action: () => void openArchive(file),
+              });
+            else void openArchive(file);
+          }}
+          onOpen={(project) => {
+            if (session.photos.length)
+              setDialog({
+                message: "Open this project and replace the current session?",
+                action: () => void openProject(project),
+              });
+            else void openProject(project);
+          }}
+          onConfirm={(message, action) => setDialog({ message, action })}
+          onReturn={returnToStudio}
+          onLegacyBackup={() => void downloadLegacyGallery()}
+        />
       )}
       {dialog && (
         <ConfirmDialog
@@ -1977,42 +1895,6 @@ export default function PhotoBooth({
           onClose={() => setDialog(null)}
         />
       )}
-      {viewPhoto && (
-        <PhotoDialog photo={viewPhoto} onClose={() => setViewPhoto(null)} />
-      )}
     </div>
-  );
-}
-function PhotoDialog({
-  photo,
-  onClose,
-}: {
-  photo: GalleryPhoto;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const { copy } = useLanguage();
-  useEffect(() => {
-    ref.current?.showModal();
-    const dialog = ref.current;
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="photo-dialog"
-      aria-label={copy.previewTitle}
-      onCancel={onClose}
-      onClose={onClose}
-    >
-      <button type="button" onClick={onClose} autoFocus>
-        {copy.close}
-      </button>
-      {photo.kind === "video" ? (
-        <video src={photo.src} controls playsInline aria-label={photo.title} />
-      ) : (
-        <img src={photo.src} alt={copy.previewTitle} />
-      )}
-    </dialog>
   );
 }

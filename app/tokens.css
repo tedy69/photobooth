@@ -1,0 +1,83 @@
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #f7f6f2;
+  --foreground: #171717;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: #fff;
+  --popover-foreground: var(--foreground);
+  --secondary: #efeee9;
+  --secondary-foreground: var(--foreground);
+  --muted: #f0efeb;
+  --muted-foreground: #62625e;
+  --primary: #ddf478;
+  --primary-foreground: #171717;
+  --accent: #e8efdb;
+  --accent-foreground: #1c2515;
+  --border: #deded5;
+  --input: #deded5;
+  --ring: #586c31;
+  --destructive: #a2202a;
+  --success: #316139;
+  --warning: #795e22;
+  --camera: #101112;
+  --camera-ink: #f7f6f2;
+  --canvas: #e8e7e0;
+  --overlay: #0c0c10;
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: #0b0d0d;
+  --foreground: #f7f6ef;
+  --card: #191b1b;
+  --popover: #1d2020;
+  --secondary: #232626;
+  --muted: #242626;
+  --muted-foreground: #abada4;
+  --accent: #344127;
+  --accent-foreground: #f0f9dd;
+  --border: #343735;
+  --input: #464b47;
+  --ring: #d8ed89;
+  --destructive: #ff8888;
+  --success: #a3dca5;
+  --warning: #f3cb7a;
+  --canvas: #131616;
+  --camera: #090b0b;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-editorial: "Instrument Serif", Georgia, serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-camera: var(--camera);
+  --color-camera-ink: var(--camera-ink);
+  --color-canvas: var(--canvas);
+  --radius-sm: calc(var(--radius) - 0.25rem);
+  --radius-md: calc(var(--radius) - 0.125rem);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 0.25rem);
+  --radius-2xl: calc(var(--radius) + 0.5rem);
+}

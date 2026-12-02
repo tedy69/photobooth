@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 export default function OfflineStatus() {
   const [online, setOnline] = useState(true);
@@ -57,7 +58,7 @@ export default function OfflineStatus() {
 
   if (online && !update) return null;
   return (
-    <div className="feedback">
+    <div className="feedback offline-status">
       {!online && (
         <p role="status">
           Offline. You can keep editing and saving on this device.
@@ -66,8 +67,9 @@ export default function OfflineStatus() {
       {online && update && (
         <>
           <p>Studio update available. Reload when you are ready.</p>
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={() => {
               navigator.serviceWorker.addEventListener(
                 "controllerchange",
@@ -78,7 +80,7 @@ export default function OfflineStatus() {
             }}
           >
             Reload studio
-          </button>
+          </Button>
         </>
       )}
     </div>

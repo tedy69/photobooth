@@ -4,6 +4,8 @@ import { STUDIO_ORIGIN, studioPages } from "@/lib/studio-pages";
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     "/",
+    "/studio",
+    "/templates",
     "/demo",
     "/support",
     "/privacy",

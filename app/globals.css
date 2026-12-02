@@ -1,21 +1,32 @@
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
+@import "@fontsource/instrument-serif/latin-400.css";
+@import "@fontsource/instrument-serif/latin-400-italic.css";
+@import "./tokens.css";
+@import "./studio-ui.css";
+
+@layer legacy {
 :root {
   color-scheme: light;
-  --paper: #f5f3ec;
-  --surface: #fffef9;
-  --ink: #20231f;
-  --muted: #595c54;
+  --paper: var(--background);
+  --surface: var(--card);
+  --ink: var(--foreground);
+  --legacy-muted: var(--muted-foreground);
   --line: #87897d;
   --soft-line: #d9d9ce;
-  --accent: #e4ee81;
-  --stage: #252923;
+  --legacy-accent: var(--primary);
+  --stage: var(--camera);
   --danger: #922d24;
 }
 .dark {
   color-scheme: dark;
-  --paper: #20231f;
-  --surface: #2c302a;
-  --ink: #f5f3ec;
-  --muted: #c0c3b7;
+  --paper: var(--background);
+  --surface: var(--card);
+  --ink: var(--foreground);
+  --legacy-muted: var(--muted-foreground);
   --line: #969b8a;
   --soft-line: #4b5145;
   --danger: #ffb4a8;
@@ -27,7 +38,7 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.5;
 }
@@ -38,6 +49,15 @@ img {
   display: block;
   max-width: 100%;
 }
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
+:where(.studio-shell, .document-page) {
 button,
 input,
 select,
@@ -74,20 +94,12 @@ button:disabled {
   opacity: 0.55;
 }
 button.primary {
-  background: var(--accent);
+  background: var(--legacy-accent);
   border-color: #747d3d;
   color: #20231f;
 }
 button.primary:hover:not(:disabled) {
   background: #d5df70;
-}
-a {
-  color: inherit;
-  text-underline-offset: 4px;
-}
-:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 4px;
 }
 input,
 select,
@@ -104,6 +116,7 @@ label {
   flex-direction: column;
   gap: 6px;
   font-size: 0.875rem;
+}
 }
 h1,
 h2,
@@ -166,7 +179,7 @@ h2 {
   display: block;
   font-size: 0.6875rem;
   font-weight: 400;
-  color: var(--muted);
+  color: var(--legacy-muted);
 }
 .header-controls {
   display: flex;
@@ -210,7 +223,7 @@ h2 {
 .studio-heading p {
   font-size: 0.9375rem;
   margin-top: 14px;
-  color: var(--muted);
+  color: var(--legacy-muted);
   max-width: 650px;
 }
 .session-nav {
@@ -264,7 +277,7 @@ h2 {
 .layout-option small {
   display: block;
   font-size: 0.6875rem;
-  color: var(--muted);
+  color: var(--legacy-muted);
   margin-top: 5px;
 }
 .layout-option[aria-pressed="true"] {
@@ -300,7 +313,7 @@ h2 {
   position: absolute;
 }
 .quiet-note {
-  color: var(--muted);
+  color: var(--legacy-muted);
   font-size: 0.75rem;
   margin-top: 16px;
   line-height: 1.7;
@@ -315,7 +328,7 @@ h2 {
   gap: 12px;
   font-size: 0.75rem;
   margin-bottom: 10px;
-  color: var(--muted);
+  color: var(--legacy-muted);
 }
 .camera-stage {
   position: relative;
@@ -498,7 +511,7 @@ h2 {
   background: var(--surface);
   display: grid;
   place-items: center;
-  color: var(--muted);
+  color: var(--legacy-muted);
   font-size: 0.75rem;
 }
 .photo-slot img,
@@ -658,7 +671,7 @@ h2 {
   width: 18px;
   height: 18px;
   background: #20231f;
-  box-shadow: inset 0 0 0 3px var(--accent);
+  box-shadow: inset 0 0 0 3px var(--legacy-accent);
 }
 .strip-panel {
   order: 3;
@@ -670,7 +683,7 @@ h2 {
   align-items: start;
 }
 .strip-panel > p {
-  color: var(--muted);
+  color: var(--legacy-muted);
   font-size: 0.8125rem;
   grid-column: 1;
 }
@@ -741,7 +754,7 @@ h2 {
 }
 .edit-topline p {
   font-size: 0.8125rem;
-  color: var(--muted);
+  color: var(--legacy-muted);
 }
 .action-row {
   display: flex;
@@ -789,7 +802,7 @@ h2 {
 }
 .tool-help {
   font-size: 0.8125rem;
-  color: var(--muted);
+  color: var(--legacy-muted);
   margin-bottom: 16px;
 }
 details {
@@ -907,7 +920,7 @@ summary {
 }
 .gallery-toolbar button[aria-pressed="true"],
 .gallery-grid button[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--legacy-accent);
   border-color: #747d3d;
   color: #20231f;
 }
@@ -929,7 +942,7 @@ summary {
 }
 .gallery-grid p {
   font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--legacy-muted);
   margin: 12px 0;
 }
 dialog {
@@ -962,7 +975,7 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  color: var(--muted);
+  color: var(--legacy-muted);
   font-size: 0.75rem;
 }
 .site-footer nav {
@@ -999,7 +1012,7 @@ dialog::backdrop {
   margin-bottom: 16px;
 }
 .document-intro {
-  color: var(--muted);
+  color: var(--legacy-muted);
   max-width: 660px;
   margin-bottom: 36px;
 }
@@ -1014,14 +1027,16 @@ dialog::backdrop {
   margin-bottom: 12px;
 }
 .prose p {
-  color: var(--muted);
+  color: var(--legacy-muted);
 }
 .support-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 36px;
 }
 .support-grid form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   padding: 24px;
   border: 1px solid var(--line);
@@ -1035,7 +1050,7 @@ dialog::backdrop {
 }
 .support-grid .form-note {
   font-size: 0.8125rem;
-  color: var(--muted);
+  color: var(--legacy-muted);
 }
 .support-grid .feedback {
   margin: 0;
@@ -1048,7 +1063,7 @@ dialog::backdrop {
 }
 .support-help details p {
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--legacy-muted);
   padding: 8px 0 16px;
 }
 .direct-email {
@@ -1262,4 +1277,6 @@ dialog::backdrop {
   .shutter-flash::after {
     display: none;
   }
+}
+
 }

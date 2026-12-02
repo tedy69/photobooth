@@ -1,10 +1,32 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Download,
+  Eye,
+  Maximize2,
+  Minus,
+  Plus,
+  Redo2,
+  Save,
+  Undo2,
+} from "lucide-react";
+import EditorWorkspace, {
+  type EditorTool,
+} from "@/components/editor/editor-workspace";
+import SortableLayers from "@/components/editor/sortable-layers";
+import PhotoAdjustments from "@/components/editor/photo-adjustments";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
 import { useComposition } from "@/hooks/use-composition";
 import { backgrounds, frames } from "@/lib/backgrounds";
-import { STICKER_CATEGORIES, stickers, type Sticker, type StickerCategory } from "@/lib/frames";
+import {
+  STICKER_CATEGORIES,
+  stickers,
+  type Sticker,
+  type StickerCategory,
+} from "@/lib/frames";
 import { FILTER_PRESETS, getFilterPreset } from "@/engine/filters/presets";
 import { DEFAULT_MANUAL_ADJUSTMENTS } from "@/lib/schemas";
 import { getStudioTemplate } from "@/engine/composition/templates";
@@ -12,10 +34,7 @@ import { resolveTemplateGeometry } from "@/engine/composition/document";
 import { processImportedPhotoFile } from "@/lib/import-utils";
 import { encodeSvgDataUrl, sanitizeSvg } from "@/lib/sanitize-svg";
 import { processLocalBackgroundRemoval } from "@/engine/segmentation/background-removal";
-import {
-  listCustomStickers,
-  saveCustomSticker,
-} from "@/storage/repositories";
+import { listCustomStickers, saveCustomSticker } from "@/storage/repositories";
 import { dataUrlToBlob, blobToDataUrl } from "@/storage/migration";
 import type {
   DrawingStroke,
@@ -71,6 +90,7 @@ export default function Editor({
   onRedo,
   onSaveProject,
   onExportArchive,
+  onExport,
   customTemplates = NO_CUSTOM_TEMPLATES,
 }: {
   document: StudioDocument;
@@ -84,10 +104,14 @@ export default function Editor({
   onRedo?: () => void;
   onSaveProject?: () => void;
   onExportArchive?: () => void;
+  onExport?: () => void;
   customTemplates?: StudioTemplate[];
 }) {
   const { t, copy, language } = useLanguage();
   const actions = getStudioActions(language);
+  const [tool, setTool] = useState<EditorTool>("background");
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [stickerCategory, setStickerCategory] =
@@ -160,7 +184,10 @@ export default function Editor({
         return;
       }
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === "z") {
+      if (mod && event.key.toLowerCase() === "s" && onSaveProject) {
+        event.preventDefault();
+        onSaveProject();
+      } else if (mod && event.key.toLowerCase() === "z") {
         event.preventDefault();
         if (event.shiftKey) onRedo?.();
         else onUndo?.();
@@ -181,7 +208,7 @@ export default function Editor({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onUndo, onRedo, onChange, selectedId]);
+  }, [onUndo, onRedo, onChange, onSaveProject, selectedId]);
 
   const template = getStudioTemplate(doc.templateId, customTemplates);
   const geometry = resolveTemplateGeometry(
@@ -220,6 +247,7 @@ export default function Editor({
     selectedId,
     setSelectedId,
     customTemplates,
+    zoom,
   );
 
   const allStickers = useMemo(
@@ -273,39 +301,38 @@ export default function Editor({
     key: "x" | "y" | "size" | "rotation" | "opacity",
     value: number,
   ) => {
-    updateSelectedLayer(
-      (layer) => {
-        if (key === "x") {
-          return { ...layer, x: Math.max(0, Math.min(geometry.width, value)) };
-        }
-        if (key === "y") {
-          return { ...layer, y: Math.max(0, Math.min(geometry.height, value)) };
-        }
-        if (key === "rotation") {
-          return { ...layer, rotation: ((value % 360) + 360) % 360 };
-        }
-        if (key === "opacity") {
-          return { ...layer, opacity: Math.max(0.05, Math.min(1, value)) };
-        }
-        if (layer.type === "sticker") {
-          return {
-            ...layer,
-            size: Math.max(30, Math.min(geometry.width, value)),
-          };
-        }
-        if (layer.type === "text") {
-          return {
-            ...layer,
-            fontSize: Math.max(12, Math.min(260, Math.round(value / 4))),
-          };
-        }
-        return layer;
-      },
-      `layer-${key}`,
-    );
+    updateSelectedLayer((layer) => {
+      if (key === "x") {
+        return { ...layer, x: Math.max(0, Math.min(geometry.width, value)) };
+      }
+      if (key === "y") {
+        return { ...layer, y: Math.max(0, Math.min(geometry.height, value)) };
+      }
+      if (key === "rotation") {
+        return { ...layer, rotation: ((value % 360) + 360) % 360 };
+      }
+      if (key === "opacity") {
+        return { ...layer, opacity: Math.max(0.05, Math.min(1, value)) };
+      }
+      if (layer.type === "sticker") {
+        return {
+          ...layer,
+          size: Math.max(30, Math.min(geometry.width, value)),
+        };
+      }
+      if (layer.type === "text") {
+        return {
+          ...layer,
+          fontSize: Math.max(12, Math.min(260, Math.round(value / 4))),
+        };
+      }
+      return layer;
+    }, `layer-${key}`);
   };
 
-  const applyFilterPreset = (presetId: (typeof FILTER_PRESETS)[number]["id"]) => {
+  const applyFilterPreset = (
+    presetId: (typeof FILTER_PRESETS)[number]["id"],
+  ) => {
     const preset = getFilterPreset(presetId);
     onChange((prev) => ({
       ...prev,
@@ -487,9 +514,7 @@ export default function Editor({
             : slot,
         ),
       }));
-      setSegStatus(
-        "Applied a soft oval mask centered on the photo.",
-      );
+      setSegStatus("Applied a soft oval mask centered on the photo.");
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
         setSegStatus("Could not apply the portrait mask.");
@@ -513,7 +538,8 @@ export default function Editor({
 
   const addTextLayer = () => {
     const cat =
-      FONT_CATEGORIES.find((c) => c.id === newTextCategory) ?? FONT_CATEGORIES[0];
+      FONT_CATEGORIES.find((c) => c.id === newTextCategory) ??
+      FONT_CATEGORIES[0];
     const id = crypto.randomUUID();
     const layer: TextLayer = {
       id,
@@ -557,33 +583,30 @@ export default function Editor({
     };
   };
 
-  const renderDrawPreview = useCallback(
-    (stroke: DrawingStroke | null) => {
-      const overlay = drawOverlayRef.current;
-      if (!overlay) return;
-      const ctx = overlay.getContext("2d");
-      if (!ctx) return;
-      ctx.clearRect(0, 0, overlay.width, overlay.height);
-      if (!stroke || stroke.points.length < 2) return;
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = stroke.tool === "eraser" ? "#ffffff" : stroke.color;
-      ctx.lineWidth = stroke.width;
-      ctx.globalAlpha =
-        stroke.tool === "highlighter"
-          ? Math.min(0.45, stroke.opacity)
-          : stroke.opacity;
-      ctx.beginPath();
-      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-      for (let i = 1; i < stroke.points.length; i++) {
-        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
-      }
-      ctx.stroke();
-      ctx.restore();
-    },
-    [],
-  );
+  const renderDrawPreview = useCallback((stroke: DrawingStroke | null) => {
+    const overlay = drawOverlayRef.current;
+    if (!overlay) return;
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    if (!stroke || stroke.points.length < 2) return;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = stroke.tool === "eraser" ? "#ffffff" : stroke.color;
+    ctx.lineWidth = stroke.width;
+    ctx.globalAlpha =
+      stroke.tool === "highlighter"
+        ? Math.min(0.45, stroke.opacity)
+        : stroke.opacity;
+    ctx.beginPath();
+    ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+    for (let i = 1; i < stroke.points.length; i++) {
+      ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }, []);
 
   const onDrawPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawActive) return;
@@ -645,7 +668,7 @@ export default function Editor({
     renderDrawPreview(null);
   };
 
-  const moveLayerOrder = (id: string, delta: -1 | 1) => {
+  const moveLayerOrder = (id: string, delta: number) => {
     onChange((prev) => {
       const idx = prev.layers.findIndex((l) => l.id === id);
       if (idx < 0) return prev;
@@ -696,35 +719,991 @@ export default function Editor({
   // Helper to ensure unused import warning never triggers on dataUrlToBlob
   void dataUrlToBlob;
 
-  return (
-    <div className="editor-container">
-      <div className="editor-command-bar" role="toolbar" aria-label="Editor actions">
-        <div className="action-row">
+  const inspector = (
+    <aside className="editor-tools">
+      <p className="tool-help">{copy.editHelp}</p>
+
+      <details open={tool === "background"} hidden={tool !== "background"}>
+        <summary onClick={(event) => event.preventDefault()}>
+          {copy.backgrounds}
+        </summary>
+        <div className="background-options">
+          {backgrounds.map((background) => (
+            <button
+              type="button"
+              key={background.id}
+              aria-label={background.name}
+              title={background.name}
+              aria-pressed={
+                doc.background.mode === "preset" &&
+                doc.background.presetId === background.id
+              }
+              style={{ background: background.preview }}
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  background: {
+                    ...prev.background,
+                    mode: "preset",
+                    presetId: background.id,
+                  },
+                }))
+              }
+            >
+              <span className="swatch-label">{background.name}</span>
+            </button>
+          ))}
+        </div>
+        <div className="subtool-group">
+          <label className="inline-control">
+            Custom solid color
+            <input
+              type="color"
+              aria-label="Custom background color"
+              value={doc.background.color || "#ffffff"}
+              onChange={(e) =>
+                onChange(
+                  (prev) => ({
+                    ...prev,
+                    background: {
+                      ...prev.background,
+                      mode: "solid",
+                      color: e.target.value,
+                    },
+                  }),
+                  { mergeKey: "bg-color" },
+                )
+              }
+            />
+          </label>
+          <div className="action-row">
+            <button
+              type="button"
+              aria-pressed={doc.background.mode === "blurred-photo"}
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  background: {
+                    ...prev.background,
+                    mode: "blurred-photo",
+                    blurAmount: 16,
+                  },
+                }))
+              }
+            >
+              Blur Photo Backdrop
+            </button>
+            <button
+              type="button"
+              aria-pressed={doc.background.mode === "transparent"}
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  background: { ...prev.background, mode: "transparent" },
+                }))
+              }
+            >
+              Transparent
+            </button>
+          </div>
+          <label className="upload-inline-label">
+            Upload background image
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              onChange={(e) => void handleUploadBackground(e)}
+            />
+          </label>
+        </div>
+      </details>
+
+      <details open={tool === "frame"} hidden={tool !== "frame"}>
+        <summary onClick={(event) => event.preventDefault()}>
+          {copy.frames}
+        </summary>
+        <div className="frame-options">
+          {frames.map((frame) => (
+            <button
+              type="button"
+              key={frame.id}
+              aria-pressed={doc.settings.frame.frameId === frame.id}
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    frame: { ...prev.settings.frame, frameId: frame.id },
+                  },
+                }))
+              }
+            >
+              {frame.name}
+            </button>
+          ))}
+        </div>
+        <div className="subtool-group">
+          <label>
+            Corner radius ({doc.settings.frame.borderRadius}px)
+            <input
+              type="range"
+              min={0}
+              max={48}
+              value={doc.settings.frame.borderRadius}
+              onChange={(e) =>
+                onChange(
+                  (prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      frame: {
+                        ...prev.settings.frame,
+                        borderRadius: Number(e.target.value),
+                      },
+                    },
+                  }),
+                  { mergeKey: "frame-radius" },
+                )
+              }
+            />
+          </label>
+          <label>
+            Margins ({Math.round(doc.settings.frame.marginScale * 100)}%)
+            <input
+              type="range"
+              min={50}
+              max={180}
+              value={Math.round(doc.settings.frame.marginScale * 100)}
+              onChange={(e) =>
+                onChange(
+                  (prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      frame: {
+                        ...prev.settings.frame,
+                        marginScale: Number(e.target.value) / 100,
+                      },
+                    },
+                  }),
+                  { mergeKey: "frame-margin" },
+                )
+              }
+            />
+          </label>
+          <label>
+            Slot gap ({Math.round(doc.settings.frame.gapScale * 100)}%)
+            <input
+              type="range"
+              min={20}
+              max={180}
+              value={Math.round(doc.settings.frame.gapScale * 100)}
+              onChange={(e) =>
+                onChange(
+                  (prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      frame: {
+                        ...prev.settings.frame,
+                        gapScale: Number(e.target.value) / 100,
+                      },
+                    },
+                  }),
+                  { mergeKey: "frame-gap" },
+                )
+              }
+            />
+          </label>
+        </div>
+      </details>
+
+      <details open={tool === "stickers"} hidden={tool !== "stickers"}>
+        <summary onClick={(event) => event.preventDefault()}>
+          {t.stickers.replace(":", "")}
+        </summary>
+        <label className="search-label">
+          <span className="sr-only">{copy.search}</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={copy.search}
+          />
+        </label>
+        <div className="sticker-category-row">
+          <select
+            aria-label="Sticker category"
+            value={stickerCategory}
+            onChange={(e) =>
+              setStickerCategory(e.target.value as StickerCategory)
+            }
+          >
+            {STICKER_CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {recentStickers.length > 0 && !search && (
+          <div className="subtool-note">
+            Recent:{" "}
+            {recentStickers
+              .map((id) => allStickers.find((s) => s.id === id))
+              .filter((s): s is Sticker => Boolean(s))
+              .map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="chip-button"
+                  onClick={() => addStickerLayer(s)}
+                >
+                  {s.name}
+                </button>
+              ))}
+          </div>
+        )}
+        <div className="sticker-options">
+          {visibleStickers.map((sticker) => (
+            <button
+              type="button"
+              key={sticker.id}
+              aria-label={sticker.name}
+              title={sticker.name}
+              onClick={() => addStickerLayer(sticker)}
+            >
+              <img src={sticker.src} alt="" />
+              <span>{sticker.name}</span>
+            </button>
+          ))}
+        </div>
+        {visibleStickers.length === 0 && <p role="status">{copy.search}: 0</p>}
+        <div className="subtool-group">
+          <label className="upload-inline-label">
+            Upload custom sticker (PNG, WebP, SVG)
+            <input
+              type="file"
+              accept="image/png,image/webp,image/svg+xml"
+              onChange={(e) => void handleUploadSticker(e)}
+            />
+          </label>
+          {stickerError && (
+            <p className="feedback error" role="alert">
+              {stickerError}
+            </p>
+          )}
+        </div>
+      </details>
+
+      {stickerLayers.length > 0 && (
+        <section className="sticker-controls" aria-label={copy.selection}>
+          <label>
+            {copy.selection}
+            <select
+              aria-label={copy.selection}
+              value={selectedLayer?.type === "sticker" ? selectedLayer.id : ""}
+              onChange={(event) => setSelectedId(event.target.value || null)}
+            >
+              <option value="">{copy.selection}</option>
+              {stickerLayers.map((sticker, i) => (
+                <option key={sticker.id} value={sticker.id}>
+                  {sticker.name} {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          {selectedLayer && selectedLayer.type === "sticker" && (
+            <>
+              {(
+                [
+                  ["x", copy.horizontal, geometry.width],
+                  ["y", copy.vertical, geometry.height],
+                  ["size", copy.size, geometry.width],
+                  ["rotation", copy.rotation, 359],
+                ] as const
+              ).map(([key, label, max]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    type="range"
+                    min={key === "size" ? 30 : 0}
+                    max={max}
+                    step={1}
+                    value={Math.round(selectedLayer[key])}
+                    onChange={(event) =>
+                      changeSelectedTransform(key, Number(event.target.value))
+                    }
+                  />
+                </label>
+              ))}
+              <div className="action-row">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSelectedLayer((l) =>
+                      l.type === "sticker" ? { ...l, flipX: !l.flipX } : l,
+                    )
+                  }
+                >
+                  Flip
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleFavoriteSticker(selectedLayer.stickerId)}
+                >
+                  {favoriteStickers.includes(selectedLayer.stickerId)
+                    ? "Favorited"
+                    : "Favorite"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange((prev) => ({
+                      ...prev,
+                      layers: prev.layers.filter(
+                        (l) => l.id !== selectedLayer.id,
+                      ),
+                    }));
+                    setSelectedId(null);
+                  }}
+                >
+                  {copy.remove}
+                </button>
+              </div>
+            </>
+          )}
           <button
             type="button"
+            onClick={() => {
+              onChange((prev) => ({
+                ...prev,
+                layers: prev.layers.filter((l) => l.type !== "sticker"),
+              }));
+              setSelectedId(null);
+            }}
+          >
+            {t.clearStickers}
+          </button>
+        </section>
+      )}
+
+      <details open={tool === "photos"} hidden={tool !== "photos"}>
+        <summary onClick={(event) => event.preventDefault()}>
+          Filters, Crop & Cutout
+        </summary>
+        <div className="subtool-group">
+          <label>
+            Target photo
+            <select
+              value={String(targetSlot)}
+              onChange={(e) =>
+                setTargetSlot(
+                  e.target.value === "all" ? "all" : Number(e.target.value),
+                )
+              }
+            >
+              <option value="all">Apply to all photos</option>
+              {doc.photos.map((_, idx) => (
+                <option key={idx} value={idx}>
+                  Photo {idx + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="preset-grid">
+            {FILTER_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={activePhotoSlot?.filters.presetId === preset.id}
+                onClick={() => applyFilterPreset(preset.id)}
+              >
+                {preset.name}
+              </button>
+            ))}
+          </div>
+
+          {activePhotoSlot && (
+            <div className="adjustments-list">
+              <PhotoAdjustments
+                values={activePhotoSlot.filters.adjustments}
+                onChange={updateManualAdjustment}
+              />
+
+              <label>
+                Zoom ({activePhotoSlot.crop.zoom.toFixed(1)}×)
+                <input
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.1}
+                  value={activePhotoSlot.crop.zoom}
+                  onChange={(e) =>
+                    updatePhotoCrop({ zoom: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Pan horizontal
+                <input
+                  type="range"
+                  min={-1}
+                  max={1}
+                  step={0.05}
+                  value={activePhotoSlot.crop.offsetX}
+                  onChange={(e) =>
+                    updatePhotoCrop({ offsetX: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Pan vertical
+                <input
+                  type="range"
+                  min={-1}
+                  max={1}
+                  step={0.05}
+                  value={activePhotoSlot.crop.offsetY}
+                  onChange={(e) =>
+                    updatePhotoCrop({ offsetY: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <div className="action-row">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePhotoCrop({
+                      flipX: !activePhotoSlot.transform.flipX,
+                    })
+                  }
+                >
+                  Flip Horizontal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyFilterPreset("original")}
+                >
+                  Reset Filters
+                </button>
+              </div>
+
+              <div className="segmentation-box">
+                <strong>Portrait vignette</strong>
+                <p className="quiet-note">
+                  Apply a soft oval mask centered on the photo.
+                </p>
+                <label>
+                  Replacement
+                  <select
+                    value={segMode}
+                    onChange={(e) =>
+                      setSegMode(
+                        e.target.value as PhotoSegmentationConfig["mode"],
+                      )
+                    }
+                  >
+                    <option value="transparent">Transparent</option>
+                    <option value="blur">Blurred Background</option>
+                    <option value="solid">Solid Color</option>
+                    <option value="gradient">Soft Gradient</option>
+                  </select>
+                </label>
+                {segMode === "solid" && (
+                  <label className="inline-control">
+                    Background Color
+                    <input
+                      type="color"
+                      value={segColor}
+                      onChange={(e) => setSegColor(e.target.value)}
+                    />
+                  </label>
+                )}
+                <label>
+                  Edge feather ({segFeather})
+                  <input
+                    type="range"
+                    min={2}
+                    max={20}
+                    value={segFeather}
+                    onChange={(e) => setSegFeather(Number(e.target.value))}
+                  />
+                </label>
+                <div className="action-row">
+                  <button
+                    type="button"
+                    onClick={() => void runBackgroundRemoval()}
+                  >
+                    Apply portrait vignette
+                  </button>
+                  {activePhotoSlot.segmentation?.maskAssetId && (
+                    <button type="button" onClick={restoreOriginalBackground}>
+                      Restore Original
+                    </button>
+                  )}
+                </div>
+                {segStatus && <p className="quiet-note">{segStatus}</p>}
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
+
+      <details open={tool === "text"} hidden={tool !== "text"}>
+        <summary onClick={(event) => event.preventDefault()}>
+          Typography & Branding
+        </summary>
+        <div className="subtool-group">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={doc.settings.branding.enabled}
+              onChange={(e) =>
+                onChange((prev) => ({
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    branding: {
+                      ...prev.settings.branding,
+                      enabled: e.target.checked,
+                    },
+                  },
+                }))
+              }
+            />
+            Show footer caption
+          </label>
+          {doc.settings.branding.enabled && (
+            <>
+              <label>
+                Footer caption text
+                <input
+                  value={doc.settings.branding.text}
+                  maxLength={80}
+                  onChange={(e) =>
+                    onChange(
+                      (prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          branding: {
+                            ...prev.settings.branding,
+                            text: e.target.value,
+                          },
+                        },
+                      }),
+                      { mergeKey: "branding-text" },
+                    )
+                  }
+                />
+              </label>
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={doc.settings.branding.showDate}
+                  onChange={(e) =>
+                    onChange((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        branding: {
+                          ...prev.settings.branding,
+                          showDate: e.target.checked,
+                        },
+                      },
+                    }))
+                  }
+                />
+                Include date stamp
+              </label>
+              {doc.settings.branding.showDate && (
+                <label>
+                  Date format
+                  <select
+                    value={doc.settings.branding.dateFormat}
+                    onChange={(e) =>
+                      onChange((prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          branding: {
+                            ...prev.settings.branding,
+                            dateFormat: e.target.value as
+                              | "iso"
+                              | "short"
+                              | "long"
+                              | "dot",
+                          },
+                        },
+                      }))
+                    }
+                  >
+                    <option value="dot">YYYY.MM.DD</option>
+                    <option value="iso">YYYY-MM-DD</option>
+                    <option value="short">Short locale</option>
+                    <option value="long">Long locale</option>
+                  </select>
+                </label>
+              )}
+            </>
+          )}
+
+          <hr />
+          <label>
+            Add text layer
+            <input
+              value={newTextValue}
+              onChange={(e) => setNewTextValue(e.target.value)}
+              maxLength={120}
+              placeholder="Enter custom text…"
+            />
+          </label>
+          <label>
+            Font style
+            <select
+              value={newTextCategory}
+              onChange={(e) =>
+                setNewTextCategory(e.target.value as FontCategory)
+              }
+            >
+              {FONT_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" onClick={addTextLayer}>
+            + Add Text to Strip
+          </button>
+
+          {selectedLayer?.type === "text" && (
+            <div className="selected-text-controls">
+              <label>
+                Edit selected text
+                <input
+                  value={selectedLayer.text}
+                  onChange={(e) =>
+                    updateSelectedLayer(
+                      (l) =>
+                        l.type === "text"
+                          ? {
+                              ...l,
+                              text: e.target.value,
+                              name: e.target.value || "Text",
+                            }
+                          : l,
+                      "text-edit",
+                    )
+                  }
+                />
+              </label>
+              <label className="inline-control">
+                Text Color
+                <input
+                  type="color"
+                  value={selectedLayer.color}
+                  onChange={(e) =>
+                    updateSelectedLayer(
+                      (l) =>
+                        l.type === "text" ? { ...l, color: e.target.value } : l,
+                      "text-color",
+                    )
+                  }
+                />
+              </label>
+              <label>
+                Font Size ({selectedLayer.fontSize}px)
+                <input
+                  type="range"
+                  min={12}
+                  max={200}
+                  value={selectedLayer.fontSize}
+                  onChange={(e) =>
+                    updateSelectedLayer(
+                      (l) =>
+                        l.type === "text"
+                          ? { ...l, fontSize: Number(e.target.value) }
+                          : l,
+                      "text-size",
+                    )
+                  }
+                />
+              </label>
+              <div className="action-row">
+                <button
+                  type="button"
+                  aria-pressed={selectedLayer.fontStyle === "italic"}
+                  onClick={() =>
+                    updateSelectedLayer((l) =>
+                      l.type === "text"
+                        ? {
+                            ...l,
+                            fontStyle:
+                              l.fontStyle === "italic" ? "normal" : "italic",
+                          }
+                        : l,
+                    )
+                  }
+                >
+                  Italic
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={selectedLayer.underline}
+                  onClick={() =>
+                    updateSelectedLayer((l) =>
+                      l.type === "text" ? { ...l, underline: !l.underline } : l,
+                    )
+                  }
+                >
+                  Underline
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
+
+      <details open={tool === "draw"} hidden={tool !== "draw"}>
+        <summary onClick={(event) => event.preventDefault()}>
+          Drawing & Handwriting
+        </summary>
+        <div className="subtool-group">
+          <button
+            type="button"
+            className={drawActive ? "primary" : ""}
+            aria-pressed={drawActive}
+            onClick={() => setDrawActive((v) => !v)}
+          >
+            {drawActive ? "Finish Drawing" : "Draw on Strip"}
+          </button>
+          <label>
+            Brush Tool
+            <select
+              value={drawTool}
+              onChange={(e) =>
+                setDrawTool(e.target.value as DrawingStroke["tool"])
+              }
+            >
+              <option value="pen">Pen</option>
+              <option value="pencil">Pencil</option>
+              <option value="marker">Marker</option>
+              <option value="highlighter">Highlighter</option>
+              <option value="eraser">Eraser</option>
+            </select>
+          </label>
+          <label className="inline-control">
+            Ink Color
+            <input
+              type="color"
+              value={drawColor}
+              onChange={(e) => setDrawColor(e.target.value)}
+            />
+          </label>
+          <label>
+            Brush Size ({drawWidth}px)
+            <input
+              type="range"
+              min={2}
+              max={40}
+              value={drawWidth}
+              onChange={(e) => setDrawWidth(Number(e.target.value))}
+            />
+          </label>
+          <label>
+            Brush Opacity ({Math.round(drawOpacity * 100)}%)
+            <input
+              type="range"
+              min={15}
+              max={100}
+              value={Math.round(drawOpacity * 100)}
+              onChange={(e) => setDrawOpacity(Number(e.target.value) / 100)}
+            />
+          </label>
+          {doc.layers.some((l) => l.type === "drawing") && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange((prev) => ({
+                  ...prev,
+                  layers: prev.layers.filter((l) => l.type !== "drawing"),
+                }))
+              }
+            >
+              Clear Drawings
+            </button>
+          )}
+        </div>
+      </details>
+
+      {(doc.layers.length > 0 || tool === "layers") && (
+        <details open={tool === "layers"} hidden={tool !== "layers"}>
+          <summary onClick={(event) => event.preventDefault()}>
+            Layers ({doc.layers.length})
+          </summary>
+          {doc.layers.length === 0 && (
+            <p className="quiet-note">
+              Add text, stickers, or a drawing to start layering.
+            </p>
+          )}
+          <SortableLayers
+            layers={doc.layers}
+            selected={selectedId}
+            onMove={moveLayerOrder}
+          >
+            {(layer) => (
+              <>
+                <button
+                  type="button"
+                  className="layer-select-btn"
+                  onClick={() => setSelectedId(layer.id)}
+                >
+                  {layer.name} ({layer.type})
+                </button>
+                <div className="layer-item-actions">
+                  <button
+                    type="button"
+                    aria-label={`Toggle visibility for ${layer.name}`}
+                    onClick={() =>
+                      onChange((prev) => ({
+                        ...prev,
+                        layers: prev.layers.map((l) =>
+                          l.id === layer.id ? { ...l, visible: !l.visible } : l,
+                        ),
+                      }))
+                    }
+                  >
+                    {layer.visible ? "Hide" : "Show"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Lock ${layer.name}`}
+                    onClick={() =>
+                      onChange((prev) => ({
+                        ...prev,
+                        layers: prev.layers.map((l) =>
+                          l.id === layer.id ? { ...l, locked: !l.locked } : l,
+                        ),
+                      }))
+                    }
+                  >
+                    {layer.locked ? "Unlock" : "Lock"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move ${layer.name} up`}
+                    onClick={() => moveLayerOrder(layer.id, 1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move ${layer.name} down`}
+                    onClick={() => moveLayerOrder(layer.id, -1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Duplicate ${layer.name}`}
+                    onClick={() => {
+                      const copyId = crypto.randomUUID();
+                      onChange((prev) => ({
+                        ...prev,
+                        layers: [
+                          ...prev.layers,
+                          {
+                            ...structuredClone(layer),
+                            id: copyId,
+                            x: Math.min(geometry.width, layer.x + 24),
+                            y: Math.min(geometry.height, layer.y + 24),
+                          },
+                        ],
+                      }));
+                      setSelectedId(copyId);
+                    }}
+                  >
+                    Dup
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${layer.name}`}
+                    onClick={() => {
+                      onChange((prev) => ({
+                        ...prev,
+                        layers: prev.layers.filter((l) => l.id !== layer.id),
+                      }));
+                      if (selectedId === layer.id) setSelectedId(null);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              </>
+            )}
+          </SortableLayers>
+        </details>
+      )}
+    </aside>
+  );
+  return (
+    <div className="editor-container">
+      <div
+        className="editor-command-bar"
+        role="group"
+        aria-label="Editor actions"
+      >
+        <Input
+          aria-label="Project name"
+          className="editor-name h-11"
+          value={doc.name}
+          maxLength={120}
+          onChange={(event) => {
+            const name = event.target.value;
+            onChange((prev) => ({ ...prev, name }), {
+              mergeKey: "project-name",
+            });
+          }}
+          onBlur={() => {
+            if (!doc.name.trim())
+              onChange((prev) => ({ ...prev, name: template.name }));
+          }}
+        />
+        <div className="action-row">
+          <Button
+            variant="ghost"
+            className="h-11"
             disabled={!canUndo}
             onClick={onUndo}
             title="Undo (Ctrl/Cmd + Z)"
           >
+            <Undo2 aria-hidden="true" />
             {actions.undo}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-11"
             disabled={!canRedo}
             onClick={onRedo}
             title="Redo (Ctrl/Cmd + Shift + Z)"
           >
+            <Redo2 aria-hidden="true" />
             {actions.redo}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-11"
             aria-pressed={beforeAfter}
-            onClick={() => setBeforeAfter((v) => !v)}
+            onClick={() => setBeforeAfter(!beforeAfter)}
           >
+            <Eye aria-hidden="true" />
             {beforeAfter ? "Showing Original" : "Before / After"}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-11"
             aria-pressed={doc.settings.snapToGrid}
             onClick={() =>
               onChange((prev) => ({
@@ -737,1013 +1716,120 @@ export default function Editor({
             }
           >
             Snap Grid: {doc.settings.snapToGrid ? "On" : "Off"}
-          </button>
+          </Button>
         </div>
         <div className="action-row">
           {onSaveProject && (
-            <button type="button" onClick={onSaveProject}>
+            <Button variant="outline" className="h-11" onClick={onSaveProject}>
+              <Save aria-hidden="true" />
               {actions.saveProject}
-            </button>
+            </Button>
+          )}
+          {onExport && (
+            <Button className="h-11" aria-haspopup="dialog" onClick={onExport}>
+              <Download aria-hidden="true" />
+              Export
+            </Button>
           )}
           {onExportArchive && (
-            <button type="button" onClick={onExportArchive}>
+            <Button variant="ghost" className="h-11" onClick={onExportArchive}>
               Backup (.zip)
-            </button>
+            </Button>
           )}
         </div>
       </div>
-
-      <div className="edit-workspace">
-        <div className="composition-stage" ref={containerRef}>
-          <div
-            className="canvas-wrap"
-            aria-busy={canvas.status === "loading"}
-            style={{ position: "relative" }}
-          >
-            <canvas ref={elementRef} aria-label={copy.previewTitle} />
-            {drawActive && (
-              <canvas
-                ref={drawOverlayRef}
-                width={geometry.width}
-                height={geometry.height}
-                className="draw-overlay-canvas"
-                aria-label="Freehand drawing surface"
-                onPointerDown={onDrawPointerDown}
-                onPointerMove={onDrawPointerMove}
-                onPointerUp={onDrawPointerUp}
-                onPointerCancel={onDrawPointerUp}
-              />
-            )}
-          </div>
-          {canvas.status === "loading" && (
-            <p className="stage-status" role="status">
-              {t.processing}
-            </p>
-          )}
-          {canvas.status === "error" && (
-            <div className="stage-status" role="alert">
-              <p>{copy.exportError}</p>
-              <button type="button" onClick={canvas.retry}>
-                {copy.retry}
-              </button>
-            </div>
-          )}
-          <p className="print-size">
-            {template.sizeLabel} · {geometry.width} × {geometry.height} px ·{" "}
-            {doc.dimensions.targetPpi ?? 300} PPI
-          </p>
-        </div>
-
-        <aside className="editor-tools">
-          <p className="tool-help">{copy.editHelp}</p>
-
-          <details open>
-            <summary>{copy.backgrounds}</summary>
-            <div className="background-options">
-              {backgrounds.map((background) => (
-                <button
-                  type="button"
-                  key={background.id}
-                  aria-label={background.name}
-                  title={background.name}
-                  aria-pressed={
-                    doc.background.mode === "preset" &&
-                    doc.background.presetId === background.id
-                  }
-                  style={{ background: background.preview }}
-                  onClick={() =>
-                    onChange((prev) => ({
-                      ...prev,
-                      background: {
-                        ...prev.background,
-                        mode: "preset",
-                        presetId: background.id,
-                      },
-                    }))
-                  }
-                >
-                  <span className="swatch-label">{background.name}</span>
-                </button>
-              ))}
-            </div>
-            <div className="subtool-group">
-              <label className="inline-control">
-                Custom solid color
-                <input
-                  type="color"
-                  aria-label="Custom background color"
-                  value={doc.background.color || "#ffffff"}
-                  onChange={(e) =>
-                    onChange(
-                      (prev) => ({
-                        ...prev,
-                        background: {
-                          ...prev.background,
-                          mode: "solid",
-                          color: e.target.value,
-                        },
-                      }),
-                      { mergeKey: "bg-color" },
-                    )
-                  }
+      <EditorWorkspace
+        tool={tool}
+        setTool={setTool}
+        inspector={inspector}
+        canvas={
+          <div className="composition-stage" ref={containerRef}>
+            <div
+              className="canvas-wrap"
+              aria-busy={canvas.status === "loading"}
+              style={{ position: "relative" }}
+            >
+              <canvas ref={elementRef} aria-label={copy.previewTitle} />
+              {drawActive && (
+                <canvas
+                  ref={drawOverlayRef}
+                  width={geometry.width}
+                  height={geometry.height}
+                  className="draw-overlay-canvas"
+                  aria-label="Freehand drawing surface"
+                  onPointerDown={onDrawPointerDown}
+                  onPointerMove={onDrawPointerMove}
+                  onPointerUp={onDrawPointerUp}
+                  onPointerCancel={onDrawPointerUp}
                 />
-              </label>
-              <div className="action-row">
-                <button
-                  type="button"
-                  aria-pressed={doc.background.mode === "blurred-photo"}
-                  onClick={() =>
-                    onChange((prev) => ({
-                      ...prev,
-                      background: {
-                        ...prev.background,
-                        mode: "blurred-photo",
-                        blurAmount: 16,
-                      },
-                    }))
-                  }
-                >
-                  Blur Photo Backdrop
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={doc.background.mode === "transparent"}
-                  onClick={() =>
-                    onChange((prev) => ({
-                      ...prev,
-                      background: { ...prev.background, mode: "transparent" },
-                    }))
-                  }
-                >
-                  Transparent
+              )}
+            </div>
+            {canvas.status === "loading" && (
+              <p className="stage-status" role="status">
+                {t.processing}
+              </p>
+            )}
+            {canvas.status === "error" && (
+              <div className="stage-status" role="alert">
+                <p>{copy.exportError}</p>
+                <button type="button" onClick={canvas.retry}>
+                  {copy.retry}
                 </button>
               </div>
-              <label className="upload-inline-label">
-                Upload background image
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  onChange={(e) => void handleUploadBackground(e)}
-                />
-              </label>
-            </div>
-          </details>
-
-          <details open>
-            <summary>{copy.frames}</summary>
-            <div className="frame-options">
-              {frames.map((frame) => (
-                <button
-                  type="button"
-                  key={frame.id}
-                  aria-pressed={doc.settings.frame.frameId === frame.id}
-                  onClick={() =>
-                    onChange((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        frame: { ...prev.settings.frame, frameId: frame.id },
-                      },
-                    }))
-                  }
-                >
-                  {frame.name}
-                </button>
-              ))}
-            </div>
-            <div className="subtool-group">
-              <label>
-                Corner radius ({doc.settings.frame.borderRadius}px)
-                <input
-                  type="range"
-                  min={0}
-                  max={48}
-                  value={doc.settings.frame.borderRadius}
-                  onChange={(e) =>
-                    onChange(
-                      (prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          frame: {
-                            ...prev.settings.frame,
-                            borderRadius: Number(e.target.value),
-                          },
-                        },
-                      }),
-                      { mergeKey: "frame-radius" },
-                    )
-                  }
-                />
-              </label>
-              <label>
-                Margins ({Math.round(doc.settings.frame.marginScale * 100)}%)
-                <input
-                  type="range"
-                  min={50}
-                  max={180}
-                  value={Math.round(doc.settings.frame.marginScale * 100)}
-                  onChange={(e) =>
-                    onChange(
-                      (prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          frame: {
-                            ...prev.settings.frame,
-                            marginScale: Number(e.target.value) / 100,
-                          },
-                        },
-                      }),
-                      { mergeKey: "frame-margin" },
-                    )
-                  }
-                />
-              </label>
-              <label>
-                Slot gap ({Math.round(doc.settings.frame.gapScale * 100)}%)
-                <input
-                  type="range"
-                  min={20}
-                  max={180}
-                  value={Math.round(doc.settings.frame.gapScale * 100)}
-                  onChange={(e) =>
-                    onChange(
-                      (prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          frame: {
-                            ...prev.settings.frame,
-                            gapScale: Number(e.target.value) / 100,
-                          },
-                        },
-                      }),
-                      { mergeKey: "frame-gap" },
-                    )
-                  }
-                />
-              </label>
-            </div>
-          </details>
-
-          <details open>
-            <summary>{t.stickers.replace(":", "")}</summary>
-            <label className="search-label">
-              <span className="sr-only">{copy.search}</span>
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={copy.search}
-              />
-            </label>
-            <div className="sticker-category-row">
-              <select
-                aria-label="Sticker category"
-                value={stickerCategory}
-                onChange={(e) =>
-                  setStickerCategory(e.target.value as StickerCategory)
-                }
+            )}
+            <div className="canvas-tools">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label="Zoom out"
+                disabled={zoom <= 0.75}
+                onClick={() => setZoom(Math.max(0.75, zoom - 0.25))}
               >
-                {STICKER_CATEGORIES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {recentStickers.length > 0 && !search && (
-              <div className="subtool-note">
-                Recent:{" "}
-                {recentStickers
-                  .map((id) => allStickers.find((s) => s.id === id))
-                  .filter((s): s is Sticker => Boolean(s))
-                  .map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className="chip-button"
-                      onClick={() => addStickerLayer(s)}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-              </div>
-            )}
-            <div className="sticker-options">
-              {visibleStickers.map((sticker) => (
-                <button
-                  type="button"
-                  key={sticker.id}
-                  aria-label={sticker.name}
-                  title={sticker.name}
-                  onClick={() => addStickerLayer(sticker)}
-                >
-                  <img src={sticker.src} alt="" />
-                  <span>{sticker.name}</span>
-                </button>
-              ))}
-            </div>
-            {visibleStickers.length === 0 && (
-              <p role="status">{copy.search}: 0</p>
-            )}
-            <div className="subtool-group">
-              <label className="upload-inline-label">
-                Upload custom sticker (PNG, WebP, SVG)
-                <input
-                  type="file"
-                  accept="image/png,image/webp,image/svg+xml"
-                  onChange={(e) => void handleUploadSticker(e)}
-                />
-              </label>
-              {stickerError && (
-                <p className="feedback error" role="alert">
-                  {stickerError}
-                </p>
-              )}
-            </div>
-          </details>
-
-          {stickerLayers.length > 0 && (
-            <section className="sticker-controls" aria-label={copy.selection}>
-              <label>
-                {copy.selection}
-                <select
-                  aria-label={copy.selection}
-                  value={
-                    selectedLayer?.type === "sticker" ? selectedLayer.id : ""
-                  }
-                  onChange={(event) =>
-                    setSelectedId(event.target.value || null)
-                  }
-                >
-                  <option value="">{copy.selection}</option>
-                  {stickerLayers.map((sticker, i) => (
-                    <option key={sticker.id} value={sticker.id}>
-                      {sticker.name} {i + 1}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {selectedLayer && selectedLayer.type === "sticker" && (
-                <>
-                  {(
-                    [
-                      ["x", copy.horizontal, geometry.width],
-                      ["y", copy.vertical, geometry.height],
-                      ["size", copy.size, geometry.width],
-                      ["rotation", copy.rotation, 359],
-                    ] as const
-                  ).map(([key, label, max]) => (
-                    <label key={key}>
-                      {label}
-                      <input
-                        type="range"
-                        min={key === "size" ? 30 : 0}
-                        max={max}
-                        step={1}
-                        value={Math.round(selectedLayer[key])}
-                        onChange={(event) =>
-                          changeSelectedTransform(
-                            key,
-                            Number(event.target.value),
-                          )
-                        }
-                      />
-                    </label>
-                  ))}
-                  <div className="action-row">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateSelectedLayer((l) =>
-                          l.type === "sticker" ? { ...l, flipX: !l.flipX } : l,
-                        )
-                      }
-                    >
-                      Flip
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        toggleFavoriteSticker(selectedLayer.stickerId)
-                      }
-                    >
-                      {favoriteStickers.includes(selectedLayer.stickerId)
-                        ? "Favorited"
-                        : "Favorite"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChange((prev) => ({
-                          ...prev,
-                          layers: prev.layers.filter(
-                            (l) => l.id !== selectedLayer.id,
-                          ),
-                        }));
-                        setSelectedId(null);
-                      }}
-                    >
-                      {copy.remove}
-                    </button>
-                  </div>
-                </>
-              )}
-              <button
-                type="button"
+                <Minus aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                className="h-11"
+                aria-label="Fit canvas"
+                onClick={() => setZoom(1)}
+              >
+                {Math.round(zoom * 100)}%
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label="Zoom in"
+                disabled={zoom >= 2}
+                onClick={() => setZoom(Math.min(2, zoom + 0.25))}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label="Toggle fullscreen canvas"
                 onClick={() => {
-                  onChange((prev) => ({
-                    ...prev,
-                    layers: prev.layers.filter((l) => l.type !== "sticker"),
-                  }));
-                  setSelectedId(null);
+                  const result = window.document.fullscreenElement
+                    ? window.document.exitFullscreen()
+                    : containerRef.current?.requestFullscreen?.();
+                  void result?.catch(() => undefined);
                 }}
               >
-                {t.clearStickers}
-              </button>
-            </section>
-          )}
-
-          <details>
-            <summary>Filters, Crop & Cutout</summary>
-            <div className="subtool-group">
-              <label>
-                Target photo
-                <select
-                  value={String(targetSlot)}
-                  onChange={(e) =>
-                    setTargetSlot(
-                      e.target.value === "all" ? "all" : Number(e.target.value),
-                    )
-                  }
-                >
-                  <option value="all">Apply to all photos</option>
-                  {doc.photos.map((_, idx) => (
-                    <option key={idx} value={idx}>
-                      Photo {idx + 1}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="preset-grid">
-                {FILTER_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={activePhotoSlot?.filters.presetId === preset.id}
-                    onClick={() => applyFilterPreset(preset.id)}
-                  >
-                    {preset.name}
-                  </button>
-                ))}
-              </div>
-
-              {activePhotoSlot && (
-                <div className="adjustments-list">
-                  {(
-                    [
-                      ["brightness", "Brightness", -100, 100, 1],
-                      ["contrast", "Contrast", -100, 100, 1],
-                      ["saturation", "Saturation", -100, 100, 1],
-                      ["exposure", "Exposure", -100, 100, 1],
-                      ["temperature", "Temperature", -100, 100, 1],
-                      ["tint", "Tint", -100, 100, 1],
-                      ["highlights", "Highlights", -100, 100, 1],
-                      ["shadows", "Shadows", -100, 100, 1],
-                      ["vibrance", "Vibrance", -100, 100, 1],
-                      ["fade", "Film Fade", 0, 100, 1],
-                      ["grain", "Film Grain", 0, 100, 1],
-                      ["vignette", "Vignette", 0, 100, 1],
-                      ["sharpness", "Sharpness", 0, 100, 1],
-                      ["blur", "Blur", 0, 12, 0.5],
-                    ] as const
-                  ).map(([key, label, min, max, step]) => (
-                    <label key={key}>
-                      {label} ({activePhotoSlot.filters.adjustments[key]})
-                      <input
-                        type="range"
-                        min={min}
-                        max={max}
-                        step={step}
-                        value={activePhotoSlot.filters.adjustments[key]}
-                        onChange={(e) =>
-                          updateManualAdjustment(key, Number(e.target.value))
-                        }
-                      />
-                    </label>
-                  ))}
-
-                  <label>
-                    Zoom ({activePhotoSlot.crop.zoom.toFixed(1)}×)
-                    <input
-                      type="range"
-                      min={1}
-                      max={3}
-                      step={0.1}
-                      value={activePhotoSlot.crop.zoom}
-                      onChange={(e) =>
-                        updatePhotoCrop({ zoom: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Pan horizontal
-                    <input
-                      type="range"
-                      min={-1}
-                      max={1}
-                      step={0.05}
-                      value={activePhotoSlot.crop.offsetX}
-                      onChange={(e) =>
-                        updatePhotoCrop({ offsetX: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Pan vertical
-                    <input
-                      type="range"
-                      min={-1}
-                      max={1}
-                      step={0.05}
-                      value={activePhotoSlot.crop.offsetY}
-                      onChange={(e) =>
-                        updatePhotoCrop({ offsetY: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                  <div className="action-row">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePhotoCrop({
-                          flipX: !activePhotoSlot.transform.flipX,
-                        })
-                      }
-                    >
-                      Flip Horizontal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyFilterPreset("original")}
-                    >
-                      Reset Filters
-                    </button>
-                  </div>
-
-                  <div className="segmentation-box">
-                    <strong>Portrait vignette</strong>
-                    <p className="quiet-note">Apply a soft oval mask centered on the photo.</p>
-                    <label>
-                      Replacement
-                      <select
-                        value={segMode}
-                        onChange={(e) =>
-                          setSegMode(
-                            e.target.value as PhotoSegmentationConfig["mode"],
-                          )
-                        }
-                      >
-                        <option value="transparent">Transparent</option>
-                        <option value="blur">Blurred Background</option>
-                        <option value="solid">Solid Color</option>
-                        <option value="gradient">Soft Gradient</option>
-                      </select>
-                    </label>
-                    {segMode === "solid" && (
-                      <label className="inline-control">
-                        Background Color
-                        <input
-                          type="color"
-                          value={segColor}
-                          onChange={(e) => setSegColor(e.target.value)}
-                        />
-                      </label>
-                    )}
-                    <label>
-                      Edge feather ({segFeather})
-                      <input
-                        type="range"
-                        min={2}
-                        max={20}
-                        value={segFeather}
-                        onChange={(e) => setSegFeather(Number(e.target.value))}
-                      />
-                    </label>
-                    <div className="action-row">
-                      <button
-                        type="button"
-                        onClick={() => void runBackgroundRemoval()}
-                      >
-                        Apply portrait vignette
-                      </button>
-                      {activePhotoSlot.segmentation?.maskAssetId && (
-                        <button
-                          type="button"
-                          onClick={restoreOriginalBackground}
-                        >
-                          Restore Original
-                        </button>
-                      )}
-                    </div>
-                    {segStatus && <p className="quiet-note">{segStatus}</p>}
-                  </div>
-                </div>
-              )}
+                <Maximize2 aria-hidden="true" />
+              </Button>
             </div>
-          </details>
-
-          <details>
-            <summary>Typography & Branding</summary>
-            <div className="subtool-group">
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={doc.settings.branding.enabled}
-                  onChange={(e) =>
-                    onChange((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        branding: {
-                          ...prev.settings.branding,
-                          enabled: e.target.checked,
-                        },
-                      },
-                    }))
-                  }
-                />
-                Show footer caption
-              </label>
-              {doc.settings.branding.enabled && (
-                <>
-                  <label>
-                    Footer caption text
-                    <input
-                      value={doc.settings.branding.text}
-                      maxLength={80}
-                      onChange={(e) =>
-                        onChange(
-                          (prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              branding: {
-                                ...prev.settings.branding,
-                                text: e.target.value,
-                              },
-                            },
-                          }),
-                          { mergeKey: "branding-text" },
-                        )
-                      }
-                    />
-                  </label>
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={doc.settings.branding.showDate}
-                      onChange={(e) =>
-                        onChange((prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            branding: {
-                              ...prev.settings.branding,
-                              showDate: e.target.checked,
-                            },
-                          },
-                        }))
-                      }
-                    />
-                    Include date stamp
-                  </label>
-                  {doc.settings.branding.showDate && (
-                    <label>
-                      Date format
-                      <select
-                        value={doc.settings.branding.dateFormat}
-                        onChange={(e) =>
-                          onChange((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              branding: {
-                                ...prev.settings.branding,
-                                dateFormat: e.target.value as
-                                  | "iso"
-                                  | "short"
-                                  | "long"
-                                  | "dot",
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <option value="dot">YYYY.MM.DD</option>
-                        <option value="iso">YYYY-MM-DD</option>
-                        <option value="short">Short locale</option>
-                        <option value="long">Long locale</option>
-                      </select>
-                    </label>
-                  )}
-                </>
-              )}
-
-              <hr />
-              <label>
-                Add text layer
-                <input
-                  value={newTextValue}
-                  onChange={(e) => setNewTextValue(e.target.value)}
-                  maxLength={120}
-                  placeholder="Enter custom text…"
-                />
-              </label>
-              <label>
-                Font style
-                <select
-                  value={newTextCategory}
-                  onChange={(e) =>
-                    setNewTextCategory(e.target.value as FontCategory)
-                  }
-                >
-                  {FONT_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" onClick={addTextLayer}>
-                + Add Text to Strip
-              </button>
-
-              {selectedLayer?.type === "text" && (
-                <div className="selected-text-controls">
-                  <label>
-                    Edit selected text
-                    <input
-                      value={selectedLayer.text}
-                      onChange={(e) =>
-                        updateSelectedLayer(
-                          (l) =>
-                            l.type === "text"
-                              ? { ...l, text: e.target.value, name: e.target.value || "Text" }
-                              : l,
-                          "text-edit",
-                        )
-                      }
-                    />
-                  </label>
-                  <label className="inline-control">
-                    Text Color
-                    <input
-                      type="color"
-                      value={selectedLayer.color}
-                      onChange={(e) =>
-                        updateSelectedLayer(
-                          (l) =>
-                            l.type === "text"
-                              ? { ...l, color: e.target.value }
-                              : l,
-                          "text-color",
-                        )
-                      }
-                    />
-                  </label>
-                  <label>
-                    Font Size ({selectedLayer.fontSize}px)
-                    <input
-                      type="range"
-                      min={12}
-                      max={200}
-                      value={selectedLayer.fontSize}
-                      onChange={(e) =>
-                        updateSelectedLayer(
-                          (l) =>
-                            l.type === "text"
-                              ? { ...l, fontSize: Number(e.target.value) }
-                              : l,
-                          "text-size",
-                        )
-                      }
-                    />
-                  </label>
-                  <div className="action-row">
-                    <button
-                      type="button"
-                      aria-pressed={selectedLayer.fontStyle === "italic"}
-                      onClick={() =>
-                        updateSelectedLayer((l) =>
-                          l.type === "text"
-                            ? {
-                                ...l,
-                                fontStyle:
-                                  l.fontStyle === "italic" ? "normal" : "italic",
-                              }
-                            : l,
-                        )
-                      }
-                    >
-                      Italic
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={selectedLayer.underline}
-                      onClick={() =>
-                        updateSelectedLayer((l) =>
-                          l.type === "text"
-                            ? { ...l, underline: !l.underline }
-                            : l,
-                        )
-                      }
-                    >
-                      Underline
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </details>
-
-          <details>
-            <summary>Drawing & Handwriting</summary>
-            <div className="subtool-group">
-              <button
-                type="button"
-                className={drawActive ? "primary" : ""}
-                aria-pressed={drawActive}
-                onClick={() => setDrawActive((v) => !v)}
-              >
-                {drawActive ? "Finish Drawing" : "Draw on Strip"}
-              </button>
-              <label>
-                Brush Tool
-                <select
-                  value={drawTool}
-                  onChange={(e) =>
-                    setDrawTool(e.target.value as DrawingStroke["tool"])
-                  }
-                >
-                  <option value="pen">Pen</option>
-                  <option value="pencil">Pencil</option>
-                  <option value="marker">Marker</option>
-                  <option value="highlighter">Highlighter</option>
-                  <option value="eraser">Eraser</option>
-                </select>
-              </label>
-              <label className="inline-control">
-                Ink Color
-                <input
-                  type="color"
-                  value={drawColor}
-                  onChange={(e) => setDrawColor(e.target.value)}
-                />
-              </label>
-              <label>
-                Brush Size ({drawWidth}px)
-                <input
-                  type="range"
-                  min={2}
-                  max={40}
-                  value={drawWidth}
-                  onChange={(e) => setDrawWidth(Number(e.target.value))}
-                />
-              </label>
-              <label>
-                Brush Opacity ({Math.round(drawOpacity * 100)}%)
-                <input
-                  type="range"
-                  min={15}
-                  max={100}
-                  value={Math.round(drawOpacity * 100)}
-                  onChange={(e) => setDrawOpacity(Number(e.target.value) / 100)}
-                />
-              </label>
-              {doc.layers.some((l) => l.type === "drawing") && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChange((prev) => ({
-                      ...prev,
-                      layers: prev.layers.filter((l) => l.type !== "drawing"),
-                    }))
-                  }
-                >
-                  Clear Drawings
-                </button>
-              )}
-            </div>
-          </details>
-
-          {doc.layers.length > 0 && (
-            <details>
-              <summary>Layers ({doc.layers.length})</summary>
-              <ul className="layer-list">
-                {[...doc.layers].reverse().map((layer) => (
-                  <li
-                    key={layer.id}
-                    className={`layer-item ${selectedId === layer.id ? "selected" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="layer-select-btn"
-                      onClick={() => setSelectedId(layer.id)}
-                    >
-                      {layer.name} ({layer.type})
-                    </button>
-                    <div className="layer-item-actions">
-                      <button
-                        type="button"
-                        aria-label={`Toggle visibility for ${layer.name}`}
-                        onClick={() =>
-                          onChange((prev) => ({
-                            ...prev,
-                            layers: prev.layers.map((l) =>
-                              l.id === layer.id
-                                ? { ...l, visible: !l.visible }
-                                : l,
-                            ),
-                          }))
-                        }
-                      >
-                        {layer.visible ? "Hide" : "Show"}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Lock ${layer.name}`}
-                        onClick={() =>
-                          onChange((prev) => ({
-                            ...prev,
-                            layers: prev.layers.map((l) =>
-                              l.id === layer.id ? { ...l, locked: !l.locked } : l,
-                            ),
-                          }))
-                        }
-                      >
-                        {layer.locked ? "Unlock" : "Lock"}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Move ${layer.name} up`}
-                        onClick={() => moveLayerOrder(layer.id, 1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Move ${layer.name} down`}
-                        onClick={() => moveLayerOrder(layer.id, -1)}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Duplicate ${layer.name}`}
-                        onClick={() => {
-                          const copyId = crypto.randomUUID();
-                          onChange((prev) => ({
-                            ...prev,
-                            layers: [
-                              ...prev.layers,
-                              {
-                                ...structuredClone(layer),
-                                id: copyId,
-                                x: Math.min(geometry.width, layer.x + 24),
-                                y: Math.min(geometry.height, layer.y + 24),
-                              },
-                            ],
-                          }));
-                          setSelectedId(copyId);
-                        }}
-                      >
-                        Dup
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${layer.name}`}
-                        onClick={() => {
-                          onChange((prev) => ({
-                            ...prev,
-                            layers: prev.layers.filter((l) => l.id !== layer.id),
-                          }));
-                          if (selectedId === layer.id) setSelectedId(null);
-                        }}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </aside>
-      </div>
+            <p className="print-size">
+              {template.sizeLabel} · {geometry.width} × {geometry.height} px ·{" "}
+              {doc.dimensions.targetPpi ?? 300} PPI
+            </p>
+          </div>
+        }
+        inspectorOpen={inspectorOpen}
+        setInspectorOpen={setInspectorOpen}
+      />
     </div>
   );
 }

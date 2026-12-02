@@ -4,33 +4,8 @@ import { dataUrlToBlob } from "@/storage/migration";
 import type { StudioDocument, StudioTemplate } from "@/types/studio";
 import type { WorkspaceAssets } from "@/storage/workspace";
 
-export interface PrintSheetOptions {
-  pageSize: "2x6" | "4x6" | "5x7" | "6x8" | "a5" | "a4";
-  orientation: "portrait" | "landscape";
-  targetPpi: 150 | 300;
-  bleedMm: number;
-  cropMarks: boolean;
-  copiesPerPage: number;
-}
-
-const PAGE_DIMENSIONS_IN: Record<
-  PrintSheetOptions["pageSize"],
-  { w: number; h: number }
-> = {
-  "2x6": { w: 2, h: 6 },
-  "4x6": { w: 4, h: 6 },
-  "5x7": { w: 5, h: 7 },
-  "6x8": { w: 6, h: 8 },
-  a5: { w: 5.83, h: 8.27 },
-  a4: { w: 8.27, h: 11.69 },
-};
-
-export function getPrintPageInches(options: PrintSheetOptions) {
-  const base = PAGE_DIMENSIONS_IN[options.pageSize];
-  return options.orientation === "landscape"
-    ? { widthIn: base.h, heightIn: base.w }
-    : { widthIn: base.w, heightIn: base.h };
-}
+import { getPrintLayout, type PrintSheetOptions } from "./print-layout";
+export { getPrintPageInches, type PrintSheetOptions } from "./print-layout";
 
 /**
  * Exports a print-ready PDF using lazy-loaded jsPDF with explicit physical dimensions & optional crop marks.
@@ -59,7 +34,10 @@ export async function exportPrintReadyPdf(
     throw new DOMException("Cancelled", "AbortError");
   }
 
-  const { widthIn, heightIn } = getPrintPageInches(printOptions);
+  const { widthIn, heightIn, placements } = getPrintLayout(
+    printOptions,
+    imgW / imgH,
+  );
   const pdf = new jsPDF({
     orientation: printOptions.orientation,
     unit: "in",
@@ -74,30 +52,7 @@ export async function exportPrintReadyPdf(
     reader.readAsDataURL(imageBlob);
   });
 
-  const bleedIn = printOptions.bleedMm / 25.4;
-  const safeW = Math.max(0.5, widthIn - bleedIn * 2);
-  const safeH = Math.max(0.5, heightIn - bleedIn * 2);
-  const copies = Math.max(1, Math.min(4, printOptions.copiesPerPage));
-
-  const cols = copies >= 2 && widthIn >= heightIn * 0.6 ? copies : 1;
-  const rows = Math.ceil(copies / cols);
-  const cellW = safeW / cols;
-  const cellH = safeH / rows;
-  const aspect = imgW / (imgH || 1);
-
-  for (let i = 0; i < copies; i++) {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    const maxW = cellW - 0.1;
-    const maxH = cellH - 0.1;
-    let drawW = maxW;
-    let drawH = drawW / aspect;
-    if (drawH > maxH) {
-      drawH = maxH;
-      drawW = drawH * aspect;
-    }
-    const x = bleedIn + col * cellW + (cellW - drawW) / 2;
-    const y = bleedIn + row * cellH + (cellH - drawH) / 2;
+  for (const { x, y, drawW, drawH } of placements) {
     pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
 
     if (printOptions.cropMarks) {
@@ -178,10 +133,14 @@ export async function exportOriginalPhotos(
     signal.throwIfAborted();
     const { blob, name } = await assets.getOriginal(source);
     totalBytes += blob.size;
-    if (totalBytes > 120 * 1024 * 1024) throw new Error("Photo bundle exceeds 120 MB");
-    const extension = blob.type === "image/jpeg" ? "jpg" : blob.type.split("/")[1];
-    const filename = name?.replace(/[\\/:*?"<>|]/g, "_") || `original.${extension}`;
-    entries[`${String(index + 1).padStart(2, "0")}-${filename}`] = new Uint8Array(await blob.arrayBuffer());
+    if (totalBytes > 120 * 1024 * 1024)
+      throw new Error("Photo bundle exceeds 120 MB");
+    const extension =
+      blob.type === "image/jpeg" ? "jpg" : blob.type.split("/")[1];
+    const filename =
+      name?.replace(/[\\/:*?"<>|]/g, "_") || `original.${extension}`;
+    entries[`${String(index + 1).padStart(2, "0")}-${filename}`] =
+      new Uint8Array(await blob.arrayBuffer());
   }
   signal.throwIfAborted();
   const zipped = await new Promise<Uint8Array>((resolve, reject) => {
@@ -234,7 +193,9 @@ export async function copyBlobToClipboard(blob: Blob): Promise<boolean> {
   }
   const pngBlob =
     blob.type === "image/png" ? blob : await convertBlobToPng(blob);
-  await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+  await navigator.clipboard.write([
+    new ClipboardItem({ "image/png": pngBlob }),
+  ]);
   return true;
 }
 

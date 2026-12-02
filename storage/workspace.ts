@@ -1,6 +1,7 @@
 import {
   getDatabase,
   packAsset,
+  packThumbnail,
   unpackAsset,
   type StoredAsset,
   type StoredAssetRow,
@@ -230,11 +231,13 @@ export async function persistWorkspaceProject(
   snapshot: WorkspaceSnapshot,
   registry: WorkspaceAssets,
   template?: StudioTemplate,
+  thumbnail?: Blob,
 ) {
   const { document, assets } = await registry.prepare(snapshot);
   if (!document)
     throw new Error("Open an editable composition before saving a project");
   const rows = await Promise.all(assets.map(packAsset));
+  const preview = thumbnail ? await packThumbnail(thumbnail) : undefined;
   const db = getDatabase();
   await db.transaction("rw", db.projects, db.assets, db.templates, async () => {
     await addAssets(rows);
@@ -245,9 +248,11 @@ export async function persistWorkspaceProject(
       document,
       name: document.name,
       templateId: document.templateId,
-      thumbnailBlob: existing?.thumbnailBlob,
-      thumbnailBytes: existing?.thumbnailBytes,
-      thumbnailMimeType: existing?.thumbnailMimeType,
+      ...(preview ?? {
+        thumbnailBlob: existing?.thumbnailBlob,
+        thumbnailBytes: existing?.thumbnailBytes,
+        thumbnailMimeType: existing?.thumbnailMimeType,
+      }),
       favorite: existing?.favorite ?? false,
       collectionIds: existing?.collectionIds ?? [],
       createdAt: existing?.createdAt ?? document.createdAt,

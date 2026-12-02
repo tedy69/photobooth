@@ -7,28 +7,46 @@ import {
 } from "@/engine/rendering/fabric-renderer";
 import { resolveTemplateGeometry } from "@/engine/composition/document";
 import { getStudioTemplate } from "@/engine/composition/templates";
-import type { StudioDocument, StudioLayer, StudioTemplate } from "@/types/studio";
+import type {
+  StudioDocument,
+  StudioLayer,
+  StudioTemplate,
+} from "@/types/studio";
 
 export function useComposition(
   doc: StudioDocument,
-  onLayersChange: (layers: StudioLayer[], snapshotBefore?: StudioDocument) => void,
+  onLayersChange: (
+    layers: StudioLayer[],
+    snapshotBefore?: StudioDocument,
+  ) => void,
   selectedId: string | null,
   onSelect: (id: string | null) => void,
   customTemplates: StudioTemplate[] = [],
+  zoom = 1,
 ) {
   const elementRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<Canvas | null>(null);
   const renderingRef = useRef(false);
-  const latest = useRef({ doc, onLayersChange, onSelect, customTemplates });
+  const latest = useRef({
+    doc,
+    onLayersChange,
+    onSelect,
+    customTemplates,
+    zoom,
+  });
+  const resizeRef = useRef<(() => void) | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    latest.current = { doc, onLayersChange, onSelect, customTemplates };
+    latest.current = { doc, onLayersChange, onSelect, customTemplates, zoom };
   });
+  useEffect(() => {
+    resizeRef.current?.();
+  }, [zoom]);
 
   useEffect(() => {
     if (!elementRef.current || !containerRef.current) return;
@@ -43,8 +61,11 @@ export function useComposition(
     const changed = ({ target }: { target?: StudioFabricObject }) => {
       const layerId = target?.studioLayerId;
       if (!layerId) return;
-      const { doc: current, onLayersChange: update, customTemplates: custom } =
-        latest.current;
+      const {
+        doc: current,
+        onLayersChange: update,
+        customTemplates: custom,
+      } = latest.current;
       const template = getStudioTemplate(current.templateId, custom);
       const geometry = resolveTemplateGeometry(
         template,
@@ -75,7 +96,10 @@ export function useComposition(
               x: nextX,
               y: nextY,
               rotation: nextRotation,
-              size: Math.max(30, Math.min(geometry.width, target.getScaledWidth())),
+              size: Math.max(
+                30,
+                Math.min(geometry.width, target.getScaledWidth()),
+              ),
             };
           }
           if (layer.type === "text") {
@@ -114,9 +138,16 @@ export function useComposition(
     canvas.on("selection:created", select);
     canvas.on("selection:updated", select);
     canvas.on("selection:cleared", select);
+    canvas.on("mouse:down", ({ target }) => {
+      if (!target) select();
+    });
 
     const resize = () => {
-      const { doc: current, customTemplates: custom } = latest.current;
+      const {
+        doc: current,
+        customTemplates: custom,
+        zoom: previewZoom,
+      } = latest.current;
       const template = getStudioTemplate(current.templateId, custom);
       const geometry = resolveTemplateGeometry(
         template,
@@ -124,11 +155,12 @@ export function useComposition(
         current.settings.frame.gapScale,
       );
       const available = containerRef.current?.clientWidth ?? 280;
-      const width = Math.min(
-        available - 32,
-        geometry.width,
-        (520 * geometry.width) / geometry.height,
-      );
+      const width =
+        Math.min(
+          available - 32,
+          geometry.width,
+          (520 * geometry.width) / geometry.height,
+        ) * previewZoom;
       if (width <= 0) return;
       canvas.setDimensions(
         { width, height: (width * geometry.height) / geometry.width },
@@ -138,11 +170,13 @@ export function useComposition(
     };
 
     const observer = new ResizeObserver(resize);
+    resizeRef.current = resize;
     observer.observe(containerRef.current);
     resize();
 
     return () => {
       observer.disconnect();
+      resizeRef.current = null;
       canvas.off();
       canvasRef.current = null;
       void canvas.dispose();
@@ -164,25 +198,7 @@ export function useComposition(
     })
       .then(() => {
         if (!active) return;
-        const template = getStudioTemplate(doc.templateId, customTemplates);
-        const geometry = resolveTemplateGeometry(
-          template,
-          doc.settings.frame.marginScale,
-          doc.settings.frame.gapScale,
-        );
-        const available = containerRef.current?.clientWidth ?? 280;
-        const width = Math.min(
-          available - 32,
-          geometry.width,
-          (520 * geometry.width) / geometry.height,
-        );
-        if (width > 0) {
-          canvas.setDimensions(
-            { width, height: (width * geometry.height) / geometry.width },
-            { cssOnly: true },
-          );
-          canvas.calcOffset();
-        }
+        resizeRef.current?.();
         renderingRef.current = false;
         setStatus("ready");
       })
@@ -204,7 +220,9 @@ export function useComposition(
     const canvas = canvasRef.current;
     const object = canvas
       .getObjects()
-      .find((item) => (item as StudioFabricObject).studioLayerId === selectedId);
+      .find(
+        (item) => (item as StudioFabricObject).studioLayerId === selectedId,
+      );
     if (object) canvas.setActiveObject(object);
     else canvas.discardActiveObject();
     canvas.requestRenderAll();

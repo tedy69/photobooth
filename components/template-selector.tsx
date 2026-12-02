@@ -1,5 +1,10 @@
 "use client";
 import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
+import StripPreview from "@/components/strip-preview";
+import { toLegacyTemplate } from "@/lib/templates";
 import { useLanguage } from "@/hooks/use-language";
 import {
   ALL_STUDIO_TEMPLATES,
@@ -80,6 +85,8 @@ export default function TemplateSelector({
   onSelectTemplate,
   disabled = false,
   customTemplates = [],
+  showBuilder,
+  setShowBuilder,
   onSaveCustomTemplate,
 }: {
   templates: Template[];
@@ -87,6 +94,8 @@ export default function TemplateSelector({
   onSelectTemplate: (id: string) => void;
   disabled?: boolean;
   customTemplates?: StudioTemplate[];
+  showBuilder: boolean;
+  setShowBuilder: (open: boolean) => void;
   onSaveCustomTemplate?: (template: StudioTemplate) => Promise<void>;
 }) {
   const { t, copy } = useLanguage();
@@ -94,7 +103,6 @@ export default function TemplateSelector({
     "core",
   );
   const [search, setSearch] = useState("");
-  const [showBuilder, setShowBuilder] = useState(false);
   const [builderError, setBuilderError] = useState("");
   const [savingTemplate, setSavingTemplate] = useState(false);
 
@@ -106,6 +114,22 @@ export default function TemplateSelector({
   const [customRows, setCustomRows] = useState(2);
   const [customCount, setCustomCount] = useState(4);
   const [customRadius, setCustomRadius] = useState(8);
+  const [margin, setMargin] = useState(4.5);
+  const [gap, setGap] = useState(2.5);
+  const builderOptions = {
+    name: customName,
+    width: customWidth,
+    height: customHeight,
+    columns: customCols,
+    rows: customRows,
+    photoCount: customCount,
+    borderRadius: customRadius,
+    marginRatio: margin / 100,
+    gapRatio: gap / 100,
+  };
+  const builderPreview = showBuilder
+    ? buildCustomStudioTemplate({ ...builderOptions, id: "preview" })
+    : null;
 
   const allStudio = useMemo(
     () => [...ALL_STUDIO_TEMPLATES, ...customTemplates],
@@ -138,15 +162,21 @@ export default function TemplateSelector({
 
   const createCustom = async () => {
     if (!onSaveCustomTemplate || savingTemplate) return;
-    const built = buildCustomStudioTemplate({
-      name: customName,
-      width: customWidth,
-      height: customHeight,
-      columns: customCols,
-      rows: customRows,
-      photoCount: customCount,
-      borderRadius: customRadius,
-    });
+    if (
+      ![customWidth, customHeight].every(
+        (value) => value >= 300 && value <= 3600,
+      ) ||
+      customCols < 1 ||
+      customCols > 6 ||
+      customRows < 1 ||
+      customRows > 8 ||
+      customCount < 1 ||
+      customCount > Math.min(16, customCols * customRows)
+    ) {
+      setBuilderError("Check the canvas dimensions and slot count.");
+      return;
+    }
+    const built = buildCustomStudioTemplate(builderOptions);
     setSavingTemplate(true);
     setBuilderError("");
     try {
@@ -255,20 +285,31 @@ export default function TemplateSelector({
       )}
 
       {onSaveCustomTemplate && (
-        <div className="template-builder-toggle">
+        <div className="template-builder-toggle" id="custom-template">
           <button
             type="button"
             className="text-button"
             disabled={disabled}
-            onClick={() => setShowBuilder((v) => !v)}
+            aria-expanded={showBuilder}
+            onClick={() => setShowBuilder(!showBuilder)}
           >
             {showBuilder ? "Close custom builder" : "+ Custom template builder"}
           </button>
           {showBuilder && (
-            <div className="custom-template-builder">
+            <div className="custom-template-builder template-builder-redesign">
+              {builderPreview && (
+                <div className="builder-proof" aria-label="Template preview">
+                  <StripPreview
+                    template={toLegacyTemplate(builderPreview)}
+                    studioTemplate={builderPreview}
+                    photos={[]}
+                    caption="Template preview"
+                  />
+                </div>
+              )}
               <label>
                 Name
-                <input
+                <Input
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
                   maxLength={60}
@@ -330,23 +371,45 @@ export default function TemplateSelector({
               </div>
               <label>
                 Corner Radius ({customRadius}px)
-                <input
-                  type="range"
+                <Slider
+                  aria-label="Corner radius"
                   min={0}
                   max={48}
-                  value={customRadius}
-                  onChange={(e) => setCustomRadius(Number(e.target.value))}
+                  value={[customRadius]}
+                  onValueChange={([value]) => setCustomRadius(value)}
+                />
+              </label>
+              <label>
+                Margin ({margin}%)
+                <Slider
+                  aria-label="Margin"
+                  min={0}
+                  max={9}
+                  step={0.5}
+                  value={[margin]}
+                  onValueChange={([value]) => setMargin(value)}
+                />
+              </label>
+              <label>
+                Gap ({gap}%)
+                <Slider
+                  aria-label="Gap"
+                  min={0}
+                  max={6}
+                  step={0.5}
+                  value={[gap]}
+                  onValueChange={([value]) => setGap(value)}
                 />
               </label>
               {builderError && <p role="alert">{builderError}</p>}
-              <button
+              <Button
+                className="h-11"
                 type="button"
-                className="primary"
                 disabled={savingTemplate || disabled}
                 onClick={() => void createCustom()}
               >
                 Create & Use Template
-              </button>
+              </Button>
             </div>
           )}
         </div>

@@ -9,6 +9,7 @@ const staticFiles = await readdir(".next/static", {
   withFileTypes: true,
 });
 const sampleFiles = await readdir("public/samples");
+const previewFiles = await readdir("public/previews");
 const assets = [
   ...staticFiles
     .filter((entry) => entry.isFile() && !entry.name.endsWith(".map"))
@@ -16,6 +17,7 @@ const assets = [
       `/${entry.parentPath}/${entry.name}`.replace("/.next/", "/_next/"),
     ),
   ...sampleFiles.map((name) => `/samples/${name}`),
+  ...previewFiles.map((name) => `/previews/${name}`),
   "/logo.svg",
   "/favicon.svg",
   "/manifest.json",
@@ -30,6 +32,9 @@ const { routes: prerendered } = JSON.parse(
 const routes = [
   "/",
   "/demo",
+  "/studio",
+  "/gallery",
+  "/templates",
   ...Object.keys(prerendered).filter(
     (path) => prerendered[path].srcRoute === "/[studio]",
   ),
