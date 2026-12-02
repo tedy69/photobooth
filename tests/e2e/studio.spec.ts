@@ -33,6 +33,17 @@ async function editorTool(page: Page, name: string) {
     .click();
 }
 
+async function openLayoutPicker(page: Page) {
+  await page.getByRole("button", { name: /^Choose layout:/i }).click();
+}
+
+async function sessionAction(page: Page, name: string) {
+  await page
+    .getByRole("button", { name: "Session actions", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
 async function galleryAction(page: Page, name: string) {
   await page
     .locator(".gallery-grid article")
@@ -63,7 +74,7 @@ const layouts = [
 ];
 async function fillStrip(page: Page, count = 4) {
   await page
-    .getByRole("button", { name: "Use sample photos", exact: true })
+    .getByRole("button", { name: "Try demo", exact: true })
     .last()
     .click();
   await page.getByLabel("Countdown", { exact: true }).selectOption("0");
@@ -115,9 +126,10 @@ test("every layout exports all intended samples at fixed print dimensions", asyn
     if (layout !== layouts[0]) {
       await page.getByRole("button", { name: "Discard saved draft" }).click();
     }
+    await openLayoutPicker(page);
     await page
       .getByRole("button", {
-        name: new RegExp(`^${layout.name.replace("×", "×")}`),
+        name: new RegExp(`^${layout.name}`, "i"),
       })
       .click();
     await fillStrip(page, layout.count);
@@ -217,6 +229,7 @@ test("all backgrounds, frames, stickers, search and accessible transformations w
 }) => {
   await page.goto(STUDIO);
   await fillStrip(page);
+  await editorTool(page, "Background");
   const backgrounds = [
     "White",
     "Soft Pink",
@@ -347,24 +360,19 @@ test("capture cancellation, auto strip, individual retake, gallery view/download
 }) => {
   await page.goto(STUDIO);
   await page
-    .getByRole("button", { name: "Use sample photos", exact: true })
+    .getByRole("button", { name: "Try demo", exact: true })
     .first()
     .click();
+  await page.getByRole("button", { name: "Photo strip", exact: true }).click();
   await page
-    .getByRole("button", {
-      name: "Auto strip (5s between photos)",
-      exact: true,
-    })
+    .getByRole("button", { name: "Capture photo strip", exact: true })
     .click();
   await expect(page.locator(".countdown")).toHaveText("3");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.locator(".photo-tray img")).toHaveCount(0);
   await page.getByLabel("Countdown", { exact: true }).selectOption("0");
   await page
-    .getByRole("button", {
-      name: "Auto strip (5s between photos)",
-      exact: true,
-    })
+    .getByRole("button", { name: "Capture photo strip", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Edit photo strip", exact: true }),
@@ -405,10 +413,10 @@ test("capture cancellation, auto strip, individual retake, gallery view/download
     .locator(".session-nav")
     .getByRole("button", { name: "Photo studio", exact: true })
     .click();
-  await page.getByRole("button", { name: "New session", exact: true }).click();
+  await sessionAction(page, "New session");
   await page.keyboard.press("Escape");
   await expect(page.locator(".canvas-wrap")).toBeVisible();
-  await page.getByRole("button", { name: "New session", exact: true }).click();
+  await sessionAction(page, "New session");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator(".photo-tray img")).toHaveCount(0);
 });
@@ -440,6 +448,9 @@ test("synthetic camera capture has ready frames and stops on navigation", async 
     .getByRole("button", { name: "Enable camera", exact: true })
     .click();
   await expect(page.locator(".stage-toolbar")).toContainText("Camera ready");
+  await page
+    .getByRole("button", { name: "Capture settings", exact: true })
+    .click();
   await page.getByLabel("Mirror camera and photos", { exact: true }).uncheck();
   expect(
     await page
@@ -452,6 +463,10 @@ test("synthetic camera capture has ready frames and stops on navigation", async 
       .locator("video")
       .evaluate((element) => getComputedStyle(element).transform),
   ).toContain("-1");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await page.getByLabel("Countdown", { exact: true }).selectOption("0");
   await page.getByRole("button", { name: "Take Photo", exact: true }).click();
   await expect(page.locator(".photo-tray img")).toHaveCount(1);
@@ -489,7 +504,7 @@ test("permission error and recovery never silently become sample mode", async ({
     "permission was denied",
   );
   await page
-    .getByRole("button", { name: "Use sample photos", exact: true })
+    .getByRole("button", { name: "Try demo", exact: true })
     .first()
     .click();
   await expect(page.locator(".sample-label")).toHaveText("Sample photos");
@@ -500,6 +515,7 @@ test("both themes and all languages preserve composition across five widths", as
   test.setTimeout(120_000);
   await page.goto(STUDIO);
   await fillStrip(page);
+  await editorTool(page, "Background");
   await page
     .locator(".background-options")
     .getByRole("button", { name: "Soft Pink", exact: true })
@@ -867,8 +883,11 @@ test("site links, countdown choices, and 200 percent text size work", async ({
   page,
 }) => {
   await page.goto(STUDIO);
-  await page.getByLabel("Countdown", { exact: true }).selectOption("5");
-  await expect(page.getByLabel("Countdown", { exact: true })).toHaveValue("5");
+  const countdown = page.getByLabel("Countdown", { exact: true });
+  await expect(async () => {
+    await countdown.selectOption("5");
+    await expect(countdown).toHaveValue("5", { timeout: 500 });
+  }).toPass({ timeout: 5000 });
   await page.getByRole("link", { name: "Demo", exact: true }).click();
   await expect(page).toHaveURL(/\/demo$/);
   await page
@@ -900,7 +919,7 @@ test("site links, countdown choices, and 200 percent text size work", async ({
   });
   await noOverflow(page);
   await expect(
-    page.getByRole("button", { name: "Open camera", exact: true }),
+    page.getByRole("button", { name: "Start Photobooth", exact: true }),
   ).toBeVisible();
   await page.goto("/support");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -914,6 +933,7 @@ test("imports photos, restores edits, and reopens the saved project", async ({
   page,
 }) => {
   await page.goto(STUDIO);
+  await openLayoutPicker(page);
   await page.getByRole("button", { name: /^Triple strip/ }).click();
   const [picker] = await Promise.all([
     page.waitForEvent("filechooser"),
@@ -1084,6 +1104,7 @@ test("downloads a high-resolution image, a print PDF, and an animated GIF", asyn
     ).toHaveCount(0);
     await page.getByRole("option", { name: "PNG", exact: true }).click();
   }
+  await page.getByText("Image options", { exact: true }).click();
   await chooseOption(page, "Export size", "High resolution");
   const [imageDownload] = await Promise.all([
     page.waitForEvent("download"),
@@ -1170,6 +1191,7 @@ test("backs up and imports an editable custom-template project", async ({
   page,
 }) => {
   await page.goto(STUDIO);
+  await openLayoutPicker(page);
   await page.getByRole("button", { name: /Custom template builder/ }).click();
   await page
     .getByRole("textbox", { name: "Name", exact: true })
@@ -1186,7 +1208,7 @@ test("backs up and imports an editable custom-template project", async ({
   await page.getByRole("button", { name: "Heart", exact: true }).click();
   const [backup] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Backup (.zip)", exact: true }).click(),
+    sessionAction(page, "Backup (.zip)"),
   ]);
   expect(backup.suggestedFilename()).toMatch(/\.photobooth\.zip$/);
   await page
@@ -1226,6 +1248,7 @@ test("renders functional template routes and a sitemap of existing URLs", async 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Korean four-cut photobooth",
   );
+  await openLayoutPicker(page);
   await expect(
     page.getByRole("button", { name: /Life Four-Cuts/ }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -1251,11 +1274,11 @@ test("records a camera GIF and opens it from the local gallery", async ({
   await page
     .getByRole("button", { name: "Enable camera", exact: true })
     .click();
-  await expect(page.locator(".stage-toolbar")).toContainText(
-    /Camera ready · \d+ × \d+/,
-  );
+  await expect(page.locator(".stage-toolbar")).toContainText(/Camera ready/);
   await page.getByLabel("Countdown", { exact: true }).selectOption("0");
-  await page.getByText("Capture settings", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Capture settings", exact: true })
+    .click();
   await page.getByRole("checkbox", { name: "Rule-of-thirds grid" }).check();
   await page.screenshot({ path: "output/desktop-camera.png", fullPage: true });
   await page
@@ -1323,6 +1346,11 @@ test("shows and applies camera controls advertised by the active track", async (
   await page
     .getByRole("button", { name: "Enable camera", exact: true })
     .click();
+  await expect(page.locator(".stage-toolbar")).toContainText("Camera ready");
+  await page
+    .getByRole("button", { name: "Capture settings", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toContainText(/\d+ × \d+/);
   await page.getByText("Camera hardware controls", { exact: true }).click();
   await page.getByRole("spinbutton", { name: "Zoom", exact: true }).fill("2");
   await page.getByRole("checkbox", { name: "Torch", exact: true }).check();
@@ -1349,7 +1377,9 @@ test("records a silent clip in a format supported by the active browser", async 
     .click();
   await expect(page.locator(".stage-toolbar")).toContainText("Camera ready");
   await page.getByLabel("Countdown", { exact: true }).selectOption("0");
-  await page.getByText("Capture settings", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Capture settings", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Record 3-second clip", exact: true })
     .click();
@@ -1443,7 +1473,7 @@ test("imports a photo from the homepage and resizes the editor with the keyboard
   await page.goto("/");
   const input = page.waitForEvent("filechooser");
   await page
-    .getByRole("button", { name: "Import photos", exact: true })
+    .getByRole("button", { name: "Upload photos", exact: true })
     .click();
   await (await input).setFiles("public/samples/01.jpg");
   await expect(page).toHaveURL(/\/studio$/);
@@ -1455,6 +1485,7 @@ test("imports a photo from the homepage and resizes the editor with the keyboard
     "aria-busy",
     "false",
   );
+  await editorTool(page, "Adjustments");
   const separator = page.getByRole("separator", {
     name: "Resize editor inspector",
   });
@@ -1486,6 +1517,7 @@ test("reorders photos and editor layers from their keyboard drag handles", async
   page,
 }) => {
   await page.goto(STUDIO);
+  await openLayoutPicker(page);
   await page.getByRole("button", { name: /^Triple strip/ }).click();
   const [picker] = await Promise.all([
     page.waitForEvent("filechooser"),
@@ -1561,7 +1593,7 @@ test("prepares offline navigation from the public homepage", async ({
   try {
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Open camera", exact: true }),
+      page.getByRole("button", { name: "Start Photobooth", exact: true }),
     ).toBeVisible();
     await page
       .getByRole("link", { name: "Explore templates", exact: true })
@@ -1573,4 +1605,63 @@ test("prepares offline navigation from the public homepage", async ({
   } finally {
     await context.setOffline(false);
   }
+});
+
+test("keeps the mobile shutter and modes reachable without scrolling", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(STUDIO);
+  await page.getByRole("button", { name: "Try demo", exact: true }).click();
+  const shutter = page.getByRole("button", { name: "Take Photo", exact: true });
+  const bounds = await shutter.boundingBox();
+  if (!bounds) throw new Error("Missing mobile shutter");
+  expect(bounds.width).toBeGreaterThanOrEqual(64);
+  expect(Math.abs(bounds.width - bounds.height)).toBeLessThan(2);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(844);
+  await expect(
+    page.getByRole("group", { name: "Capture mode" }),
+  ).toBeInViewport();
+  await page
+    .getByRole("button", { name: "Capture settings", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Capture settings" }),
+  ).toBeVisible();
+});
+
+test("fills the full rounded four-cut photo slots in the editor and export", async ({
+  page,
+}) => {
+  await page.goto("/korean-photobooth");
+  await fillStrip(page);
+  const samplePixel = async (data: string) =>
+    page.evaluate(async (source) => {
+      const photo = new window.Image();
+      photo.src = source;
+      await photo.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = photo.naturalWidth;
+      canvas.height = photo.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(photo, 0, 0);
+      return Array.from(ctx.getImageData(520, 415, 1, 1).data);
+    }, data);
+  const editorImage = await page
+    .locator("canvas.lower-canvas")
+    .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const editorPixel = await samplePixel(editorImage);
+  expect(editorPixel.slice(0, 3).some((value) => value < 235)).toBe(true);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download Strip", exact: true }).click(),
+  ]);
+  const path = await download.path();
+  if (!path) throw new Error("Missing exported strip");
+  const { readFile } = await import("node:fs/promises");
+  const png = await readFile(path);
+  const exportedPixel = await samplePixel(
+    `data:image/png;base64,${png.toString("base64")}`,
+  );
+  expect(exportedPixel).toEqual(editorPixel);
 });

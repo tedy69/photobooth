@@ -201,7 +201,7 @@ export default function GalleryWorkspace({
   const tabs: Array<[GalleryTab, string]> = [
     ["all", "All"],
     ["projects", "Projects"],
-    ["photos", "Finished photos"],
+    ["photos", "Photos"],
     ["favorites", "Favorites"],
     ["motion", "Motion"],
   ];
@@ -279,6 +279,163 @@ export default function GalleryWorkspace({
           </Button>
         </form>
       )}
+      {(migration?.status === "partial" || migration?.status === "failed") && (
+        <div className="feedback error" role="alert">
+          <p>
+            Some legacy photos could not be moved. The original gallery data is
+            still in this browser.
+          </p>
+          {migration.errors.slice(0, 3).map((error) => (
+            <p key={error}>{error}</p>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={onLegacyBackup} variant="outline">
+              Download legacy gallery data
+            </Button>
+            <Button variant="outline" onClick={() => void gallery.load()}>
+              {copy.storageRetry}
+            </Button>
+          </div>
+        </div>
+      )}
+      {gallery.error && (
+        <div className="feedback error" role="alert">
+          <p>{copy.galleryError}</p>
+          <Button variant="outline" onClick={() => void gallery.load()}>
+            {copy.storageRetry}
+          </Button>
+        </div>
+      )}
+      {!gallery.loaded ? (
+        <div className="grid grid-cols-2 gap-4" role="status">
+          <span className="sr-only">{t.processing}</span>
+          <div className="h-44 animate-pulse bg-muted" aria-hidden="true" />
+          <div className="h-44 animate-pulse bg-muted" aria-hidden="true" />
+        </div>
+      ) : !photos.length && !projects.length && !gallery.error ? (
+        <div className="empty-gallery">
+          <span className="gallery-empty-icon" aria-hidden="true">
+            <Images />
+          </span>
+          <h2>
+            {gallery.galleryTotal || gallery.projects.length
+              ? "No items in this view."
+              : language === "en"
+                ? "Room for good memories."
+                : t.galleryEmpty}
+          </h2>
+          {!gallery.galleryTotal && (
+            <>
+              <p>{copy.emptyHelp}</p>
+              <Button className="h-11" onClick={onReturn}>
+                {language === "en" ? "Start Photobooth" : copy.studio}
+              </Button>
+            </>
+          )}
+        </div>
+      ) : (
+        photos.length > 0 && (
+          <section
+            className="library-photos"
+            aria-labelledby="library-photos-heading"
+          >
+            <h2 id="library-photos-heading">
+              {language === "en" ? "Saved photos" : t.photos}
+            </h2>
+            <div className="gallery-grid">
+              {photos.map((photo) => (
+                <article key={photo.id}>
+                  <button
+                    type="button"
+                    className="gallery-image"
+                    style={{
+                      aspectRatio:
+                        photo.width && photo.height
+                          ? photo.width / photo.height
+                          : undefined,
+                    }}
+                    onClick={() => setViewer(photo.id)}
+                    aria-label={t.view}
+                  >
+                    {photo.kind === "video" ? (
+                      <video
+                        src={photo.src}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        aria-label={photo.title}
+                      />
+                    ) : photo.thumbnailSrc ? (
+                      <img
+                        src={photo.thumbnailSrc}
+                        alt={copy.previewTitle}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <FileImage aria-hidden="true" />
+                    )}
+                  </button>
+                  <div className="library-card-meta">
+                    <div>
+                      <strong>{photo.title}</strong>
+                      <p>
+                        {date.format(photo.timestamp)}
+                        {photo.metadata?.sample && ` · ${copy.sampleLabel}`}
+                      </p>
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-11"
+                          aria-label="Photo actions"
+                        >
+                          <Ellipsis aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onSelect={() => void gallery.toggleFavorite(photo.id)}
+                        >
+                          <Star aria-hidden="true" />
+                          {photo.favorite
+                            ? "Remove from favorites"
+                            : "Favorite"}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => downloadPhoto(photo)}>
+                          {t.download}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() =>
+                            onConfirm(
+                              copy.deleteConfirm,
+                              () => void gallery.deleteFromGallery(photo.id),
+                            )
+                          }
+                        >
+                          {t.delete}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )
+      )}
+      {gallery.matchingTotal > gallery.galleryPhotos.length &&
+        tab !== "projects" && (
+          <Button
+            variant="outline"
+            className="mt-5 h-11"
+            onClick={() => void gallery.loadMore()}
+          >
+            Load more photos
+          </Button>
+        )}
       {projects.length > 0 && (
         <section className="library-projects" aria-labelledby="project-heading">
           <h2 id="project-heading">{actions.projects}</h2>
@@ -330,143 +487,6 @@ export default function GalleryWorkspace({
           </ul>
         </section>
       )}
-      {(migration?.status === "partial" || migration?.status === "failed") && (
-        <div className="feedback error" role="alert">
-          <p>
-            Some legacy photos could not be moved. The original gallery data is
-            still in this browser.
-          </p>
-          {migration.errors.slice(0, 3).map((error) => (
-            <p key={error}>{error}</p>
-          ))}
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={onLegacyBackup} variant="outline">
-              Download legacy gallery data
-            </Button>
-            <Button variant="outline" onClick={() => void gallery.load()}>
-              {copy.storageRetry}
-            </Button>
-          </div>
-        </div>
-      )}
-      {gallery.error && (
-        <div className="feedback error" role="alert">
-          <p>{copy.galleryError}</p>
-          <Button variant="outline" onClick={() => void gallery.load()}>
-            {copy.storageRetry}
-          </Button>
-        </div>
-      )}
-      {!gallery.loaded ? (
-        <div className="grid grid-cols-2 gap-4" role="status">
-          <span className="sr-only">{t.processing}</span>
-          <div className="h-44 animate-pulse bg-muted" aria-hidden="true" />
-          <div className="h-44 animate-pulse bg-muted" aria-hidden="true" />
-        </div>
-      ) : !photos.length && !projects.length && !gallery.error ? (
-        <div className="empty-gallery">
-          <Images className="size-8 text-muted-foreground" aria-hidden="true" />
-          <h2>
-            {gallery.galleryTotal || gallery.projects.length
-              ? "No items in this view."
-              : t.galleryEmpty}
-          </h2>
-          {!gallery.galleryTotal && (
-            <>
-              <p>{copy.emptyHelp}</p>
-              <Button className="h-11" onClick={onReturn}>
-                {copy.studio}
-              </Button>
-            </>
-          )}
-        </div>
-      ) : (
-        photos.length > 0 && (
-          <div className="gallery-grid">
-            {photos.map((photo) => (
-              <article key={photo.id}>
-                <button
-                  type="button"
-                  className="gallery-image"
-                  onClick={() => setViewer(photo.id)}
-                  aria-label={t.view}
-                >
-                  {photo.kind === "video" ? (
-                    <video
-                      src={photo.src}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      aria-label={photo.title}
-                    />
-                  ) : photo.thumbnailSrc ? (
-                    <img
-                      src={photo.thumbnailSrc}
-                      alt={copy.previewTitle}
-                      loading="lazy"
-                    />
-                  ) : (
-                    <FileImage aria-hidden="true" />
-                  )}
-                </button>
-                <div className="library-card-meta">
-                  <div>
-                    <strong>{photo.title}</strong>
-                    <p>
-                      {date.format(photo.timestamp)}
-                      {photo.metadata?.sample && ` · ${copy.sampleLabel}`}
-                    </p>
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-11"
-                        aria-label="Photo actions"
-                      >
-                        <Ellipsis aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onSelect={() => void gallery.toggleFavorite(photo.id)}
-                      >
-                        <Star aria-hidden="true" />
-                        {photo.favorite ? "Remove from favorites" : "Favorite"}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => downloadPhoto(photo)}>
-                        {t.download}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() =>
-                          onConfirm(
-                            copy.deleteConfirm,
-                            () => void gallery.deleteFromGallery(photo.id),
-                          )
-                        }
-                      >
-                        {t.delete}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </article>
-            ))}
-          </div>
-        )
-      )}
-      {gallery.matchingTotal > gallery.galleryPhotos.length &&
-        tab !== "projects" && (
-          <Button
-            variant="outline"
-            className="mt-5 h-11"
-            onClick={() => void gallery.loadMore()}
-          >
-            Load more photos
-          </Button>
-        )}
       {gallery.quotaInfo && (
         <details className="gallery-storage">
           <summary>Browser storage</summary>

@@ -29,12 +29,11 @@ export default function Home() {
       <section className="landing-hero" aria-labelledby="landing-title">
         <div className="hero-copy">
           <h1 id="landing-title">
-            Make memories <em>worth keeping.</em>
+            Good times.
+            <br />
+            <span>Great photos.</span>
           </h1>
-          <p>
-            A little photo studio for life’s favorite moments. Capture, edit,
-            and keep your photos on your device.
-          </p>
+          <p>Take photos together, make a strip, and send everyone a copy.</p>
           <HeroActions />
           <p className="hero-privacy">
             <ShieldCheck aria-hidden="true" /> Your photos stay in your browser.

@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowDown, Camera, ImagePlus } from "lucide-react";
+import { ArrowUpRight, Camera, ImagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SUPPORTED_IMPORT_MIMES } from "@/lib/import-utils";
 import { stageStudioIntent } from "@/lib/studio-intent";
@@ -15,20 +15,20 @@ export default function HeroActions() {
     <>
       <div className="hero-actions">
         <Button
-          className="hero-button h-12"
+          className="hero-button h-13"
           onClick={() => {
             stageStudioIntent({ type: "camera" });
             router.push("/studio");
           }}
         >
-          <Camera aria-hidden="true" /> Open camera
+          <Camera aria-hidden="true" /> Start Photobooth
         </Button>
         <Button
           variant="outline"
-          className="hero-button h-12"
+          className="hero-button h-13"
           onClick={() => input.current?.click()}
         >
-          <ImagePlus aria-hidden="true" /> Import photos
+          <ImagePlus aria-hidden="true" /> Upload photos
         </Button>
       </div>
       <input
@@ -46,7 +46,7 @@ export default function HeroActions() {
         }}
       />
       <Link className="hero-explore" href="/templates" prefetch={false}>
-        Explore templates <ArrowDown aria-hidden="true" />
+        Explore templates <ArrowUpRight aria-hidden="true" />
       </Link>
     </>
   );

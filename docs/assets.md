@@ -32,5 +32,5 @@ template geometry in the browser.
 | `events.jpg` | Wedding |
 | `film.jpg` | Film Negative Strip |
 | `instant.jpg` | Single Instant |
-| `korean.jpg` | Life Four-Cuts |
+| `korean.jpg` | Life Four-Cuts, regenerated after correcting rounded-slot alignment |
 | `social.jpg` | Instagram Story |

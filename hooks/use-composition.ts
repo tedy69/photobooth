@@ -155,11 +155,15 @@ export function useComposition(
         current.settings.frame.gapScale,
       );
       const available = containerRef.current?.clientWidth ?? 280;
+      const displayHeight = Math.min(
+        580,
+        Math.max(180, (containerRef.current?.clientHeight ?? 580) - 70),
+      );
       const width =
         Math.min(
           available - 32,
           geometry.width,
-          (520 * geometry.width) / geometry.height,
+          (displayHeight * geometry.width) / geometry.height,
         ) * previewZoom;
       if (width <= 0) return;
       canvas.setDimensions(

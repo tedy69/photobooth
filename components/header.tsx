@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
+  Aperture,
   ArrowUpRight,
   Camera,
   Check,
@@ -69,8 +70,10 @@ export default function Header() {
           href="/"
           aria-label="Photo Booth by Tedy Fazrin"
         >
-          <img src="/logo.svg" alt="" width="34" height="34" />
-          <span>Photo Booth</span>
+          <span className="app-brand-mark">
+            <Aperture aria-hidden="true" />
+          </span>
+          <span>Photobooth</span>
         </Link>
         <nav className="app-nav" aria-label="Main navigation">
           {nav.map(({ href, label }) => (
@@ -88,8 +91,9 @@ export default function Header() {
           <CommandDialog
             trigger={
               <Button
-                className="header-language h-11"
+                className="header-language size-[44px] min-[781px]:w-auto min-[781px]:px-3"
                 variant="ghost"
+                size="icon"
                 aria-label="Language"
               >
                 <Globe2 aria-hidden="true" />
@@ -125,7 +129,7 @@ export default function Header() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                className="theme-control size-11"
+                className="theme-control size-[44px]"
                 size="icon"
                 variant="ghost"
                 aria-label="Theme"
@@ -149,7 +153,7 @@ export default function Header() {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          {!studio && (
+          {!studio && pathname !== "/" && (
             <Button className="hidden h-11 min-[781px]:inline-flex" asChild>
               <Link href="/studio" prefetch={false}>
                 Open studio <ArrowUpRight aria-hidden="true" />
@@ -160,7 +164,7 @@ export default function Header() {
             <Drawer>
               <DrawerTrigger asChild>
                 <Button
-                  className="size-11"
+                  className="size-[44px]"
                   size="icon"
                   variant="outline"
                   aria-label="Menu"

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
+  Ellipsis,
   Eye,
   Maximize2,
   Minus,
@@ -17,6 +18,19 @@ import SortableLayers from "@/components/editor/sortable-layers";
 import PhotoAdjustments from "@/components/editor/photo-adjustments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
 import { useComposition } from "@/hooks/use-composition";
@@ -28,6 +42,7 @@ import {
   type StickerCategory,
 } from "@/lib/frames";
 import { FILTER_PRESETS, getFilterPreset } from "@/engine/filters/presets";
+import { filterConfigToCss } from "@/engine/filters/pipeline";
 import { DEFAULT_MANUAL_ADJUSTMENTS } from "@/lib/schemas";
 import { getStudioTemplate } from "@/engine/composition/templates";
 import { resolveTemplateGeometry } from "@/engine/composition/document";
@@ -91,6 +106,8 @@ export default function Editor({
   onSaveProject,
   onExportArchive,
   onExport,
+  onRetake,
+  onReset,
   customTemplates = NO_CUSTOM_TEMPLATES,
 }: {
   document: StudioDocument;
@@ -105,6 +122,8 @@ export default function Editor({
   onSaveProject?: () => void;
   onExportArchive?: () => void;
   onExport?: () => void;
+  onRetake?: () => void;
+  onReset?: () => void;
   customTemplates?: StudioTemplate[];
 }) {
   const { t, copy, language } = useLanguage();
@@ -721,8 +740,6 @@ export default function Editor({
 
   const inspector = (
     <aside className="editor-tools">
-      <p className="tool-help">{copy.editHelp}</p>
-
       <details open={tool === "background"} hidden={tool !== "background"}>
         <summary onClick={(event) => event.preventDefault()}>
           {copy.backgrounds}
@@ -738,7 +755,6 @@ export default function Editor({
                 doc.background.mode === "preset" &&
                 doc.background.presetId === background.id
               }
-              style={{ background: background.preview }}
               onClick={() =>
                 onChange((prev) => ({
                   ...prev,
@@ -750,7 +766,11 @@ export default function Editor({
                 }))
               }
             >
-              <span className="swatch-label">{background.name}</span>
+              <span
+                className="background-tile"
+                style={{ background: background.preview }}
+              />
+              <span>{background.name}</span>
             </button>
           ))}
         </div>
@@ -837,10 +857,26 @@ export default function Editor({
                 }))
               }
             >
-              {frame.name}
+              <span className="frame-tile">
+                {(frame.preview || frame.src) && (
+                  <img
+                    src={frame.preview || frame.src}
+                    alt=""
+                    width="56"
+                    height="56"
+                  />
+                )}
+              </span>
+              <span>{frame.name}</span>
             </button>
           ))}
         </div>
+      </details>
+      <details open={tool === "layout"} hidden={tool !== "layout"}>
+        <summary onClick={(event) => event.preventDefault()}>Layout</summary>
+        <p className="quiet-note">
+          {template.name} · {template.sizeLabel}
+        </p>
         <div className="subtool-group">
           <label>
             Corner radius ({doc.settings.frame.borderRadius}px)
@@ -914,6 +950,22 @@ export default function Editor({
               }
             />
           </label>
+          <Button
+            variant="secondary"
+            className="h-11"
+            aria-pressed={doc.settings.snapToGrid}
+            onClick={() =>
+              onChange((prev) => ({
+                ...prev,
+                settings: {
+                  ...prev.settings,
+                  snapToGrid: !prev.settings.snapToGrid,
+                },
+              }))
+            }
+          >
+            Snap to grid
+          </Button>
         </div>
       </details>
 
@@ -923,27 +975,35 @@ export default function Editor({
         </summary>
         <label className="search-label">
           <span className="sr-only">{copy.search}</span>
-          <input
+          <Input
             type="search"
+            className="h-11"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={copy.search}
           />
         </label>
         <div className="sticker-category-row">
-          <select
-            aria-label="Sticker category"
+          <Select
             value={stickerCategory}
-            onChange={(e) =>
-              setStickerCategory(e.target.value as StickerCategory)
+            onValueChange={(value) =>
+              setStickerCategory(value as StickerCategory)
             }
           >
-            {STICKER_CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label="Sticker category"
+              className="h-11 w-full"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="z-[80]">
+              {STICKER_CATEGORIES.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         {recentStickers.length > 0 && !search && (
           <div className="subtool-note">
@@ -995,7 +1055,7 @@ export default function Editor({
         </div>
       </details>
 
-      {stickerLayers.length > 0 && (
+      {tool === "stickers" && stickerLayers.length > 0 && (
         <section className="sticker-controls" aria-label={copy.selection}>
           <label>
             {copy.selection}
@@ -1087,44 +1147,80 @@ export default function Editor({
         </section>
       )}
 
-      <details open={tool === "photos"} hidden={tool !== "photos"}>
+      <details
+        open={tool === "photos" || tool === "filters"}
+        hidden={tool !== "photos" && tool !== "filters"}
+      >
         <summary onClick={(event) => event.preventDefault()}>
-          Filters, Crop & Cutout
+          {tool === "filters" ? "Filters" : "Adjust"}
         </summary>
         <div className="subtool-group">
-          <label>
+          <div className="grid gap-1.5 text-sm">
             Target photo
-            <select
+            <Select
               value={String(targetSlot)}
-              onChange={(e) =>
-                setTargetSlot(
-                  e.target.value === "all" ? "all" : Number(e.target.value),
-                )
+              onValueChange={(value) =>
+                setTargetSlot(value === "all" ? "all" : Number(value))
               }
             >
-              <option value="all">Apply to all photos</option>
-              {doc.photos.map((_, idx) => (
-                <option key={idx} value={idx}>
-                  Photo {idx + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="preset-grid">
-            {FILTER_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={activePhotoSlot?.filters.presetId === preset.id}
-                onClick={() => applyFilterPreset(preset.id)}
-              >
-                {preset.name}
-              </button>
-            ))}
+              <SelectTrigger aria-label="Target photo" className="h-11 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="z-[80]">
+                <SelectItem value="all">Apply to all photos</SelectItem>
+                {doc.photos.map((photo, idx) => (
+                  <SelectItem key={photo.id} value={String(idx)}>
+                    Photo {idx + 1}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
-          {activePhotoSlot && (
+          {tool === "filters" && (
+            <>
+              <div className="editor-filter-grid">
+                {FILTER_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={
+                      activePhotoSlot?.filters.presetId === preset.id
+                    }
+                    onClick={() => applyFilterPreset(preset.id)}
+                  >
+                    {activePhotoSlot && (
+                      <img
+                        src={activePhotoSlot.src}
+                        width="84"
+                        height="84"
+                        loading="lazy"
+                        alt=""
+                        style={{
+                          filter: filterConfigToCss({
+                            presetId: preset.id,
+                            adjustments: preset.adjustments,
+                          }),
+                        }}
+                      />
+                    )}
+                    <span>{preset.name}</span>
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="secondary"
+                className="h-11"
+                aria-pressed={beforeAfter}
+                onClick={() => setBeforeAfter(!beforeAfter)}
+              >
+                <Eye aria-hidden="true" />{" "}
+                {beforeAfter ? "Showing original" : "Before / After"}
+              </Button>
+            </>
+          )}
+
+          {activePhotoSlot && tool === "photos" && (
             <div className="adjustments-list">
               <PhotoAdjustments
                 values={activePhotoSlot.filters.adjustments}
@@ -1251,77 +1347,85 @@ export default function Editor({
       </details>
 
       <details open={tool === "text"} hidden={tool !== "text"}>
-        <summary onClick={(event) => event.preventDefault()}>
-          Typography & Branding
-        </summary>
+        <summary onClick={(event) => event.preventDefault()}>Text</summary>
         <div className="subtool-group">
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={doc.settings.branding.enabled}
-              onChange={(e) =>
-                onChange((prev) => ({
-                  ...prev,
-                  settings: {
-                    ...prev.settings,
-                    branding: {
-                      ...prev.settings.branding,
-                      enabled: e.target.checked,
-                    },
-                  },
-                }))
-              }
+          <label className="grid gap-1.5 text-sm">
+            Add text layer
+            <Input
+              className="h-11"
+              value={newTextValue}
+              onChange={(e) => setNewTextValue(e.target.value)}
+              maxLength={120}
+              placeholder="Enter custom text…"
             />
-            Show footer caption
           </label>
-          {doc.settings.branding.enabled && (
-            <>
-              <label>
-                Footer caption text
-                <input
-                  value={doc.settings.branding.text}
-                  maxLength={80}
-                  onChange={(e) =>
-                    onChange(
-                      (prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          branding: {
-                            ...prev.settings.branding,
-                            text: e.target.value,
-                          },
-                        },
-                      }),
-                      { mergeKey: "branding-text" },
-                    )
-                  }
-                />
-              </label>
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={doc.settings.branding.showDate}
-                  onChange={(e) =>
-                    onChange((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        branding: {
-                          ...prev.settings.branding,
-                          showDate: e.target.checked,
-                        },
+          <div className="editor-fonts" role="group" aria-label="Font style">
+            {FONT_CATEGORIES.map((font) => (
+              <button
+                key={font.id}
+                type="button"
+                aria-pressed={newTextCategory === font.id}
+                onClick={() => setNewTextCategory(font.id)}
+              >
+                <span aria-hidden="true" style={{ fontFamily: font.family }}>
+                  Aa
+                </span>
+                {font.label}
+              </button>
+            ))}
+          </div>
+          <Button className="h-11" onClick={addTextLayer}>
+            <Plus aria-hidden="true" /> Add Text to Strip
+          </Button>
+          <details className="editor-advanced">
+            <summary>Footer settings</summary>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={doc.settings.branding.enabled}
+                onChange={(e) =>
+                  onChange((prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      branding: {
+                        ...prev.settings.branding,
+                        enabled: e.target.checked,
                       },
-                    }))
-                  }
-                />
-                Include date stamp
-              </label>
-              {doc.settings.branding.showDate && (
+                    },
+                  }))
+                }
+              />
+              Show footer caption
+            </label>
+            {doc.settings.branding.enabled && (
+              <>
                 <label>
-                  Date format
-                  <select
-                    value={doc.settings.branding.dateFormat}
+                  Footer caption text
+                  <input
+                    value={doc.settings.branding.text}
+                    maxLength={80}
+                    onChange={(e) =>
+                      onChange(
+                        (prev) => ({
+                          ...prev,
+                          settings: {
+                            ...prev.settings,
+                            branding: {
+                              ...prev.settings.branding,
+                              text: e.target.value,
+                            },
+                          },
+                        }),
+                        { mergeKey: "branding-text" },
+                      )
+                    }
+                  />
+                </label>
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={doc.settings.branding.showDate}
                     onChange={(e) =>
                       onChange((prev) => ({
                         ...prev,
@@ -1329,60 +1433,53 @@ export default function Editor({
                           ...prev.settings,
                           branding: {
                             ...prev.settings.branding,
-                            dateFormat: e.target.value as
-                              | "iso"
-                              | "short"
-                              | "long"
-                              | "dot",
+                            showDate: e.target.checked,
                           },
                         },
                       }))
                     }
-                  >
-                    <option value="dot">YYYY.MM.DD</option>
-                    <option value="iso">YYYY-MM-DD</option>
-                    <option value="short">Short locale</option>
-                    <option value="long">Long locale</option>
-                  </select>
+                  />
+                  Include date stamp
                 </label>
-              )}
-            </>
-          )}
-
-          <hr />
-          <label>
-            Add text layer
-            <input
-              value={newTextValue}
-              onChange={(e) => setNewTextValue(e.target.value)}
-              maxLength={120}
-              placeholder="Enter custom text…"
-            />
-          </label>
-          <label>
-            Font style
-            <select
-              value={newTextCategory}
-              onChange={(e) =>
-                setNewTextCategory(e.target.value as FontCategory)
-              }
-            >
-              {FONT_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" onClick={addTextLayer}>
-            + Add Text to Strip
-          </button>
+                {doc.settings.branding.showDate && (
+                  <label>
+                    Date format
+                    <select
+                      value={doc.settings.branding.dateFormat}
+                      onChange={(e) =>
+                        onChange((prev) => ({
+                          ...prev,
+                          settings: {
+                            ...prev.settings,
+                            branding: {
+                              ...prev.settings.branding,
+                              dateFormat: e.target.value as
+                                | "iso"
+                                | "short"
+                                | "long"
+                                | "dot",
+                            },
+                          },
+                        }))
+                      }
+                    >
+                      <option value="dot">YYYY.MM.DD</option>
+                      <option value="iso">YYYY-MM-DD</option>
+                      <option value="short">Short locale</option>
+                      <option value="long">Long locale</option>
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+          </details>
 
           {selectedLayer?.type === "text" && (
             <div className="selected-text-controls">
-              <label>
+              <label className="grid gap-1.5 text-sm">
                 Edit selected text
-                <input
+                <Input
+                  className="h-11"
                   value={selectedLayer.text}
                   onChange={(e) =>
                     updateSelectedLayer(
@@ -1671,58 +1768,41 @@ export default function Editor({
               onChange((prev) => ({ ...prev, name: template.name }));
           }}
         />
-        <div className="action-row">
+        <div className="editor-history">
           <Button
             variant="ghost"
-            className="h-11"
+            size="icon"
+            className="size-11"
             disabled={!canUndo}
             onClick={onUndo}
             title="Undo (Ctrl/Cmd + Z)"
+            aria-label={actions.undo}
           >
             <Undo2 aria-hidden="true" />
-            {actions.undo}
           </Button>
           <Button
             variant="ghost"
-            className="h-11"
+            size="icon"
+            className="size-11"
             disabled={!canRedo}
             onClick={onRedo}
             title="Redo (Ctrl/Cmd + Shift + Z)"
+            aria-label={actions.redo}
           >
             <Redo2 aria-hidden="true" />
-            {actions.redo}
-          </Button>
-          <Button
-            variant="ghost"
-            className="h-11"
-            aria-pressed={beforeAfter}
-            onClick={() => setBeforeAfter(!beforeAfter)}
-          >
-            <Eye aria-hidden="true" />
-            {beforeAfter ? "Showing Original" : "Before / After"}
-          </Button>
-          <Button
-            variant="ghost"
-            className="h-11"
-            aria-pressed={doc.settings.snapToGrid}
-            onClick={() =>
-              onChange((prev) => ({
-                ...prev,
-                settings: {
-                  ...prev.settings,
-                  snapToGrid: !prev.settings.snapToGrid,
-                },
-              }))
-            }
-          >
-            Snap Grid: {doc.settings.snapToGrid ? "On" : "Off"}
           </Button>
         </div>
-        <div className="action-row">
+        <div className="editor-primary-actions">
           {onSaveProject && (
-            <Button variant="outline" className="h-11" onClick={onSaveProject}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              aria-label={actions.saveProject}
+              title={actions.saveProject}
+              onClick={onSaveProject}
+            >
               <Save aria-hidden="true" />
-              {actions.saveProject}
             </Button>
           )}
           {onExport && (
@@ -1731,11 +1811,35 @@ export default function Editor({
               Export
             </Button>
           )}
-          {onExportArchive && (
-            <Button variant="ghost" className="h-11" onClick={onExportArchive}>
-              Backup (.zip)
-            </Button>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label="Session actions"
+              >
+                <Ellipsis aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {onRetake && (
+                <DropdownMenuItem onSelect={onRetake}>
+                  {t.retake}
+                </DropdownMenuItem>
+              )}
+              {onExportArchive && (
+                <DropdownMenuItem onSelect={onExportArchive}>
+                  Backup (.zip)
+                </DropdownMenuItem>
+              )}
+              {onReset && (
+                <DropdownMenuItem variant="destructive" onSelect={onReset}>
+                  {copy.reset}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       <EditorWorkspace

@@ -1,5 +1,127 @@
 # Photobooth Studio UI redesign
 
+## Modern memories recovery
+
+The recovery starts from `f3b7294` on `feat/photobooth-studio`. Its browser
+baseline showed a boxed-in hero, a camera between two permanent sidebars, a
+mobile editor that put several rows of controls before the photo, small
+template artwork, and a photo library that put project management first.
+
+The new layout uses Geist and a violet and neutral palette in both themes.
+The viewfinder owns the capture screen. Layout, camera hardware, and recovery
+are independent presentation components. The editor opens with the
+composition visible and keeps one contextual inspector behind the tool rail.
+The template library makes locally saved layouts available under Custom, and
+the gallery places saved photos ahead of editable projects. Export has one
+proof and puts secondary controls inside Image options or Print options.
+
+### Visual references inspected
+
+| Reference | Applied principle |
+| --- | --- |
+| [Awwwards photography collection](https://www.awwwards.com/websites/photography/) | Its photography entries demonstrate how one crop establishes the visual hierarchy. The homepage gives the instant portrait most of the area. |
+| [Apple Photos edit flow on Mobbin](https://mobbin.com/explore/flows/da47b2da-f094-46b9-9760-90bc109d948e) | The photo stays central while controls change beneath it. The editor uses a single tool rail and only opens the active tool. |
+| [Captured on Framer](https://www.framer.com/marketplace/templates/captured/) | Large portrait imagery has room next to compact, direct type. The hero keeps the print independent of the headline and emphasizes one subject. |
+| [Recent, linked from Godly](https://recent.design/?ref=godly) | The current redirect presented a collection in which artwork provides the variety. Template cards keep their metadata short and use the format's own image as the distinguishing feature. |
+| [Apple Camera and Photos](https://www.apple.com/newsroom/2025/06/apple-elevates-the-iphone-experience-with-ios-26/) | Give camera modes and the shutter a stable home. Place context above the image, reserved for information and controls needed during capture. |
+| [VisitKorea four-cut photography](https://japanese.visitkorea.or.kr/svc/sp/HallyuNew/contentsView.do?dataSetId=70&menuNm=tour&page=1&vcontsId=228864) | The strip is a shared keepsake. Show a print early and give users a short path from capture to a copy they can share. |
+
+[Lapa Ninja’s photography index](https://www.lapa.ninja/category/photography/)
+was available through the web index, while the live visual browser received
+its Cloudflare block. No specific design depends on a Lapa screenshot.
+
+### Component selection
+
+- The existing Radix shadcn Tabs, Dialog, Button, Dropdown Menu and Vaul
+  Drawer are restyled for the app. Embla, dnd kit, Sonner and the optional
+  resizable desktop inspector remain in use.
+- [Magic UI Blur Fade](https://magicui.design/docs/components/blur-fade)
+  was adapted from its public registry source for changes to the sample
+  portrait. The first hero paint is independent of that effect.
+- [Animate UI Tabs](https://animate-ui.com/docs/primitives/animate-ui/tabs)
+  informed the restrained active indicator. Capture mode selection uses
+  the existing Motion package and accessible pressed buttons.
+- [React Bits Animated Content](https://reactbits.dev/animations/animated-content),
+  [Aceternity Direction Aware Hover](https://ui.aceternity.com/components/direction-aware-hover),
+  [Origin UI](https://originui.com), and
+  [Kibo UI Image Zoom](https://www.kibo-ui.com/components/image-zoom)
+  were reviewed. The app retains its existing image viewer and one Motion
+  stack. [Motion Primitives Animated Background](https://motion-primitives.com/docs/animated-background)
+  was available through its public page HTML after the first lookup failed.
+  Its shared highlight is the same interaction pattern used for camera modes.
+
+### Visual review and corrections
+
+The first redesigned camera screenshots showed the legacy button minimum
+height flattening the shutter into an oval. The control now has an explicit
+76px circle, and its mobile inset is measured in the browser. In the editor,
+the first proof showed a shadow on the full canvas wrapper and a tool rail
+pushed below a tall inspector. The canvas shadow now follows the actual
+print, and the inspector scrolls within the stage height. The text drawer
+puts font previews next to the text input. The mobile export tabs now share
+one row so Project stays clear of the photo settings.
+
+An actual Life Four-Cuts export reproduced the clipping visible in the
+original thumbnail. The rounded Fabric clip now uses the slot's top-left
+origin. The showcase thumbnail was regenerated through the app from the
+existing local portraits.
+
+### Screenshot matrix
+
+The paired captures use the actual app at 390 × 844, 430 × 932, 768 × 1024,
+1440 × 900, and 1920 × 1080 in light and dark. The state captures include the
+camera inactive, ready, countdown, and completed states, plus the editor
+filters, text and stickers, the mobile settings drawer, the template library,
+the saved photo library, and the photo and print export dialogs.
+
+- [Full before-and-after screenshot archive](../output/recovery/photobooth-modern-memories.zip)
+- [Desktop comparison](../output/recovery/desktop-comparison.jpg)
+- [Mobile comparison](../output/recovery/mobile-comparison.jpg)
+
+The following scores are a self-review of the captured screens. The
+dimensions are visual hierarchy, composition, typography, spacing, color,
+photography, component consistency, interaction clarity, mobile, and identity.
+
+| Screen | Hierarchy | Composition | Type | Spacing | Color | Photos | Consistency | Interaction | Mobile | Identity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Home | 9 | 9 | 8 | 8 | 9 | 9 | 8 | 9 | 8 | 9 |
+| Capture | 9 | 8 | 8 | 8 | 8 | 8 | 8 | 9 | 9 | 8 |
+| Editor and drawers | 9 | 8 | 8 | 8 | 8 | 9 | 8 | 8 | 8 | 8 |
+| Template library | 8 | 8 | 8 | 8 | 8 | 9 | 8 | 9 | 8 | 8 |
+| Gallery and viewer | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 |
+| Export | 9 | 8 | 8 | 8 | 8 | 9 | 8 | 9 | 8 | 8 |
+
+The earlier mobile export score for layout was 6 because of overlapping tabs.
+The earlier template photo score was 7 because the Korean strip lost most of
+each photo. The earlier editor spacing score was 7 because a tall inspector
+pushed essential tools below the stage. The current scores reflect the
+recaptured views after those fixes.
+
+### Recovery verification
+
+- Type check, lint, 38 unit tests, and the 16-page stand-alone production
+  build passed. Both npm dependency audits reported zero vulnerabilities.
+- All 30 Chromium scenarios passed, including the existing capture,
+  photo editing, recovery, persistence, export, and offline flows. The suite
+  also checks 320px reflow, 200% text sizing, and the new mobile shutter and
+  rounded-slot regressions.
+- All 12 selected WebKit scenarios passed. Firefox exited before creating a
+  page because its Playwright profile folder was unavailable.
+- The axe checks passed on the tested pages and editor states. The light
+  and dark screenshot matrices completed without horizontal overflow or
+  browser console errors.
+
+[Chromium results](../output/recovery/chromium-results.json) ·
+[WebKit results](../output/recovery/webkit-results.json) ·
+[Firefox launch output](../output/recovery/firefox-results.json)
+
+Some secondary controls such as camera capability fields and specialist layer
+inputs still use native form elements. New public and advanced editor copy is
+mostly English. The browser camera evidence uses controlled fixtures. Testing
+with physical cameras and actual printed output remains separate.
+
+## Previous redesign history
+
 Baseline `004917a` on `feat/photobooth-studio`. Design and implementation
 progress are recorded here. The previous product backlog remains in
 [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).

@@ -33,8 +33,8 @@ export default function TemplateShowcase({
     <section className="landing-section" aria-labelledby="showcase-title">
       <div className="landing-section-top">
         <div>
-          <h2 id="showcase-title">Pick your print.</h2>
-          <p>From classic four-cuts to your own contact sheet.</p>
+          <h2 id="showcase-title">Find your style.</h2>
+          <p>Four-cuts, instant prints, and a few playful extras.</p>
         </div>
         <div className="carousel-actions">
           <Button

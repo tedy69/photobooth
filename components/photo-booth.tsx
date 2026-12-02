@@ -15,15 +15,11 @@ import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
 import { useCamera } from "@/hooks/use-camera";
 import { usePhotoGallery } from "@/hooks/use-photo-gallery";
-import { templates, toLegacyTemplate } from "@/lib/templates";
+import { toLegacyTemplate } from "@/lib/templates";
 import { getStudioTemplate } from "@/engine/composition/templates";
 import { createStudioDocument } from "@/engine/composition/document";
 import { useEditorStore } from "@/engine/history/command-history";
 import { SUPPORTED_IMPORT_MIMES } from "@/lib/import-utils";
-import {
-  RESOLUTION_CONSTRAINTS,
-  type ResolutionPreset,
-} from "@/lib/camera-utils";
 import { playCountdownBeep, playShutterSound } from "@/lib/audio-cues";
 import { getFilterPreset } from "@/engine/filters/presets";
 import { filterConfigToCss } from "@/engine/filters/pipeline";
@@ -45,24 +41,28 @@ import {
   samplePhotos,
   sessionReducer,
 } from "@/lib/session";
-import TemplateSelector from "./template-selector";
-import StripPreview from "./strip-preview";
 import ConfirmDialog from "./confirm-dialog";
 import StudioExport, {
   type ExtraExport,
   type ExportFormat,
 } from "./studio-export";
-import CameraHardware from "./camera-hardware";
 import SessionFilmstrip from "@/components/camera/session-filmstrip";
 import FilterCarousel from "@/components/camera/filter-carousel";
-import Countdown from "@/components/camera/countdown";
+import CameraWorkspace from "@/components/camera/camera-workspace";
+import CameraViewfinder from "@/components/camera/camera-viewfinder";
+import CaptureControls, {
+  CaptureModes,
+  type CaptureKind,
+} from "@/components/camera/capture-controls";
+import CaptureSettings from "@/components/camera/capture-settings";
+import LayoutPicker from "@/components/camera/layout-picker";
 import GalleryWorkspace from "@/components/gallery/gallery-workspace";
-import { AdaptiveDialog } from "@/components/shared/adaptive-dialog";
 import { Button } from "@/components/ui/button";
 import StudioCommands from "@/components/studio/studio-commands";
+import StudioHeader from "@/components/studio/studio-header";
+import DraftRecovery from "@/components/studio/draft-recovery";
 import { Toaster, toast } from "sonner";
 import { useTheme } from "next-themes";
-import { Aperture, ImagePlus, Settings2 } from "lucide-react";
 import type {
   FilterPresetId,
   StudioDocument,
@@ -119,9 +119,7 @@ export default function PhotoBooth({
   const [flashEnabled, setFlashEnabled] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [captureKind, setCaptureKind] = useState<
-    "photo" | "strip" | "gif" | "video"
-  >("photo");
+  const [captureKind, setCaptureKind] = useState<CaptureKind>("photo");
   const [livePreset, setLivePreset] = useState<FilterPresetId | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -137,6 +135,7 @@ export default function PhotoBooth({
   const [projectBusy, setProjectBusy] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<StudioTemplate[]>([]);
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
   const composition = useEditorStore((state) => state.document);
   const canUndo = useEditorStore((state) => state.past.length > 0);
   const canRedo = useEditorStore((state) => state.future.length > 0);
@@ -222,17 +221,6 @@ export default function PhotoBooth({
     setRemaining(null);
     setFlash(false);
     setMotionProgress(null);
-  }, []);
-  useEffect(() => {
-    let active = true;
-    void listCustomTemplates()
-      .then((templates) => {
-        if (active) setCustomTemplates(templates);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
   }, []);
   useEffect(() => {
     const src = motion?.src;
@@ -360,6 +348,35 @@ export default function PhotoBooth({
       });
     else reset(templateId);
   };
+  const applyRequestedCustomLayout = useEffectEvent(
+    (items: StudioTemplate[]) => {
+      if (path !== "/studio") return;
+      const requested = new URLSearchParams(window.location.search).get(
+        "template",
+      );
+      if (
+        requested &&
+        requested !== session.templateId &&
+        items.some((item) => item.id === requested)
+      ) {
+        askReset(requested);
+      }
+    },
+  );
+  useEffect(() => {
+    let active = true;
+    void listCustomTemplates()
+      .then((templates) => {
+        if (active) {
+          setCustomTemplates(templates);
+          applyRequestedCustomLayout(templates);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   const useSamples = () => {
     cancelCapture();
     camera.stopCamera();
@@ -787,6 +804,7 @@ export default function PhotoBooth({
     camera.stopCamera();
     setPhase("gallery");
     setMessage(null);
+    setProjectMessage(null);
     if (path === "/studio") router.push("/gallery", { scroll: false });
   };
   const returnToStudio = () => {
@@ -939,7 +957,10 @@ export default function PhotoBooth({
     if (phase === "gallery") returnToStudio();
     const query = new URLSearchParams(window.location.search);
     const templateId = query.get("template");
-    if (query.has("builder") && phase === "capture") setBuilderOpen(true);
+    if (query.has("builder") && phase === "capture") {
+      setBuilderOpen(true);
+      setLayoutOpen(true);
+    }
     if (
       templateId &&
       templateId !== session.templateId &&
@@ -972,6 +993,23 @@ export default function PhotoBooth({
         : camera.status === "requesting"
           ? copy.requesting
           : copy.off;
+  const cameraReady = mode === "camera" && camera.status === "ready";
+  const captureChoices: CaptureKind[] = ["photo"];
+  if (session.retakeIndex === null) {
+    if (template.photoCount > 1) captureChoices.push("strip");
+    if (cameraReady) captureChoices.push("gif");
+    if (cameraReady && videoSupported) captureChoices.push("video");
+  }
+  const shutterLabel =
+    session.retakeIndex !== null
+      ? t.retake
+      : captureKind === "strip"
+        ? "Capture photo strip"
+        : cameraReady && captureKind === "gif"
+          ? "Capture GIF"
+          : cameraReady && captureKind === "video"
+            ? "Record video"
+            : t.takePhoto;
   return (
     <div className="studio-shell" data-phase={phase}>
       <Toaster
@@ -979,143 +1017,105 @@ export default function PhotoBooth({
         position="bottom-right"
         visibleToasts={2}
       />
-      <div className="studio-heading">
-        <div>
-          <h1>
-            {phase === "edit"
-              ? copy.editTitle
-              : phase === "gallery"
-                ? t.gallery
-                : (title ?? (path ? copy.studio : copy.headline))}
-          </h1>
-          <p>
-            {phase === "edit"
-              ? copy.editHelp
-              : phase === "gallery"
-                ? copy.emptyHelp
-                : demo
-                  ? copy.demoIntro
-                  : (intro ?? copy.intro)}
-          </p>
-        </div>
-        <div className="session-nav">
-          <button
-            type="button"
-            aria-pressed={phase !== "gallery"}
-            onClick={returnToStudio}
-          >
-            {copy.studio}
-          </button>
-          <button
-            type="button"
-            aria-pressed={phase === "gallery"}
-            onClick={openGallery}
-          >
-            {t.gallery} <span>{gallery.galleryTotal}</span>
-          </button>
-          <StudioCommands
-            actions={[
-              ...(phase === "gallery"
-                ? [{ label: copy.studio, run: returnToStudio }]
-                : [{ label: t.gallery, run: openGallery }]),
-              ...(phase === "capture" && !busy
-                ? [
-                    ...(!complete
-                      ? [
-                          {
-                            label: actions.importPhotos,
-                            run: () => openPhotoPicker(),
-                          },
-                        ]
-                      : []),
-                    ...(mode === "camera" &&
-                    camera.status !== "ready" &&
-                    camera.status !== "requesting"
-                      ? [
-                          {
-                            label: copy.enable,
-                            run: () => void camera.startCamera({ frameRate }),
-                          },
-                        ]
-                      : []),
-                    ...(camera.status === "ready" || mode === "sample"
-                      ? [
-                          {
-                            label: t.takePhoto,
-                            shortcut: "Space",
-                            run: () => shutterButton.current?.click(),
-                          },
-                        ]
-                      : []),
-                  ]
-                : []),
-              ...(phase === "edit" && !exporting
-                ? [
-                    ...(canUndo
-                      ? [
-                          {
-                            label: actions.undo,
-                            shortcut: "Ctrl/⌘ Z",
-                            run: undo,
-                          },
-                        ]
-                      : []),
-                    ...(canRedo
-                      ? [
-                          {
-                            label: actions.redo,
-                            shortcut: "Ctrl/⌘ Shift Z",
-                            run: redo,
-                          },
-                        ]
-                      : []),
-                    ...(gallery.loaded && !projectBusy
-                      ? [
-                          {
-                            label: actions.saveProject,
-                            shortcut: "Ctrl/⌘ S",
-                            run: () => void saveProject(),
-                          },
-                        ]
-                      : []),
-                    { label: "Export", run: () => setExportOpen(true) },
-                  ]
-                : []),
-            ]}
-          />
-        </div>
-      </div>
-      {draft.candidate && (
-        <div className="feedback">
-          <p>{actions.unfinished}</p>
-          <div className="action-row">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || exporting}
-              onClick={() => {
-                if (draft.candidate) applyWorkspace(draft.candidate);
-              }}
-            >
-              {actions.resumeDraft}
-            </button>
-            <button type="button" onClick={() => void draft.discard()}>
-              {actions.discardDraft}
-            </button>
-          </div>
-        </div>
-      )}
-      {draft.status === "error" && !gallery.error && (
-        <div className="feedback error" role="alert">
-          <p>
-            Draft recovery is unavailable. Download your work before leaving
-            this page.
-          </p>
-          <button type="button" onClick={draft.retryStorage}>
-            {copy.storageRetry}
-          </button>
-        </div>
-      )}
+      <StudioHeader
+        phase={phase}
+        title={
+          phase === "edit"
+            ? language === "en"
+              ? "Edit your strip"
+              : copy.editTitle
+            : phase === "gallery"
+              ? t.gallery
+              : (title ?? (path ? copy.studio : copy.headline))
+        }
+        description={
+          phase === "capture" ? (demo ? copy.demoIntro : intro) : undefined
+        }
+        galleryCount={gallery.galleryTotal}
+        onStudio={returnToStudio}
+        onGallery={openGallery}
+      >
+        <StudioCommands
+          actions={[
+            ...(phase === "gallery"
+              ? [{ label: copy.studio, run: returnToStudio }]
+              : [{ label: t.gallery, run: openGallery }]),
+            ...(phase === "capture" && !busy
+              ? [
+                  ...(!complete
+                    ? [
+                        {
+                          label: actions.importPhotos,
+                          run: () => openPhotoPicker(),
+                        },
+                      ]
+                    : []),
+                  ...(mode === "camera" &&
+                  camera.status !== "ready" &&
+                  camera.status !== "requesting"
+                    ? [
+                        {
+                          label: copy.enable,
+                          run: () => void camera.startCamera({ frameRate }),
+                        },
+                      ]
+                    : []),
+                  ...(camera.status === "ready" || mode === "sample"
+                    ? [
+                        {
+                          label: t.takePhoto,
+                          shortcut: "Space",
+                          run: () => shutterButton.current?.click(),
+                        },
+                      ]
+                    : []),
+                ]
+              : []),
+            ...(phase === "edit" && !exporting
+              ? [
+                  ...(canUndo
+                    ? [
+                        {
+                          label: actions.undo,
+                          shortcut: "Ctrl/⌘ Z",
+                          run: undo,
+                        },
+                      ]
+                    : []),
+                  ...(canRedo
+                    ? [
+                        {
+                          label: actions.redo,
+                          shortcut: "Ctrl/⌘ Shift Z",
+                          run: redo,
+                        },
+                      ]
+                    : []),
+                  ...(gallery.loaded && !projectBusy
+                    ? [
+                        {
+                          label: actions.saveProject,
+                          shortcut: "Ctrl/⌘ S",
+                          run: () => void saveProject(),
+                        },
+                      ]
+                    : []),
+                  { label: "Export", run: () => setExportOpen(true) },
+                ]
+              : []),
+          ]}
+        />
+      </StudioHeader>
+      <DraftRecovery
+        candidate={Boolean(draft.candidate)}
+        unavailable={draft.status === "error" && !gallery.error}
+        disabled={busy || exporting}
+        onResume={() => {
+          if (draft.candidate) applyWorkspace(draft.candidate);
+        }}
+        onDiscard={() => void draft.discard()}
+        onRetry={draft.retryStorage}
+      />
       {projectMessage && (
         <p
           className={`feedback ${projectMessage.error ? "error" : ""}`}
@@ -1147,309 +1147,169 @@ export default function PhotoBooth({
         </p>
       )}
       {phase === "capture" && (
-        <div className="capture-workspace">
-          <aside className="layout-panel" aria-labelledby="layout-heading">
-            <h2 id="layout-heading">{t.chooseLayout.replace(":", "")}</h2>
-            <TemplateSelector
-              templates={templates}
-              selectedTemplate={template.id}
-              onSelectTemplate={askReset}
-              disabled={busy}
-              customTemplates={customTemplates}
-              showBuilder={builderOpen}
-              setShowBuilder={setBuilderOpen}
-              onSaveCustomTemplate={
-                gallery.loaded && !gallery.error
-                  ? async (newTemplate) => {
-                      await saveCustomTemplate(newTemplate);
-                      setCustomTemplates((templates) => [
-                        ...templates,
-                        newTemplate,
-                      ]);
-                    }
+        <CameraWorkspace
+          label={t.camera}
+          panelRef={capturePanel}
+          onDropPhotos={(files) =>
+            void importPhotos(files, session.retakeIndex)
+          }
+          viewfinder={
+            <CameraViewfinder
+              videoRef={videoRef}
+              ready={cameraReady}
+              requesting={camera.status === "requesting"}
+              error={camera.error ? copy.errors[camera.error] : undefined}
+              sample={
+                mode === "sample"
+                  ? samplePhotos[
+                      (session.retakeIndex ?? session.photos.length) %
+                        samplePhotos.length
+                    ]
                   : undefined
               }
-            />
-            <p className="quiet-note">{copy.captureHelp}</p>
-          </aside>
-          <section
-            className="capture-panel"
-            ref={capturePanel}
-            aria-label={t.camera}
-            onDragOver={(event) => {
-              if (event.dataTransfer.types.includes("Files"))
-                event.preventDefault();
-            }}
-            onDrop={(event) => {
-              if (!event.dataTransfer.files.length) return;
-              event.preventDefault();
-              void importPhotos(
-                Array.from(event.dataTransfer.files),
-                session.retakeIndex,
-              );
-            }}
-          >
-            <input
-              hidden
-              type="file"
-              ref={importInput}
-              accept={SUPPORTED_IMPORT_MIMES.join(",")}
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = "";
-                void importPhotos(files, replacementIndex.current);
+              captured={complete ? session.photos.at(-1) : undefined}
+              flash={flash}
+              grid={showGrid}
+              mirror={mirror}
+              filter={liveFilter}
+              remaining={remaining}
+              onEnable={() => {
+                setMessage(null);
+                void camera.startCamera({ frameRate });
               }}
-            />
-            <div className="stage-toolbar">
-              <span>
-                {status}
-                {camera.negotiatedResolution && (
-                  <>
-                    {" "}
-                    · {camera.negotiatedResolution.width} ×{" "}
-                    {camera.negotiatedResolution.height}
-                    {camera.negotiatedResolution.frameRate &&
-                      ` · ${camera.negotiatedResolution.frameRate} fps`}
-                  </>
-                )}
-              </span>
-              <span>
-                {copy.progress}{" "}
-                {session.retakeIndex !== null
-                  ? session.retakeIndex + 1
-                  : Math.min(
-                      session.photos.length + 1,
-                      template.photoCount,
-                    )}{" "}
-                / {template.photoCount}
-              </span>
-            </div>
-            <div className={`camera-stage ${flash ? "shutter-flash" : ""}`}>
-              <video
-                ref={videoRef}
-                autoPlay
-                muted
-                playsInline
-                style={{
-                  transform: mirror ? "scaleX(-1)" : undefined,
-                  filter: liveFilter,
-                  visibility:
-                    camera.status === "ready" && mode === "camera"
-                      ? "visible"
-                      : "hidden",
-                }}
-              />
-              {mode === "sample" && (
-                <>
-                  <img
-                    className="sample-stage-image"
-                    src={
-                      samplePhotos[
-                        (session.retakeIndex ?? session.photos.length) %
-                          samplePhotos.length
-                      ]
-                    }
-                    alt={copy.sampleLabel}
-                    style={{ filter: liveFilter }}
-                  />
-                  <span className="sample-label">{copy.sampleLabel}</span>
-                </>
-              )}
-              {mode === "camera" && camera.status !== "ready" && (
-                <div className="camera-empty">
-                  {complete && (
-                    <img
-                      className="captured-backdrop"
-                      src={session.photos[session.photos.length - 1]}
-                      alt={copy.previewTitle}
-                    />
-                  )}
-                  <div className="camera-empty-content">
-                    <Aperture
-                      className="camera-mark size-10"
-                      aria-hidden="true"
-                    />
-                    <h2>
-                      {camera.status === "requesting"
-                        ? copy.requesting
-                        : complete
-                          ? t.photoComplete
-                          : copy.cameraOff}
-                    </h2>
-                    <p role={camera.error ? "alert" : undefined}>
-                      {camera.error
-                        ? copy.errors[camera.error]
-                        : complete
-                          ? copy.captureHelp
-                          : copy.cameraOffNote}
-                    </p>
-                    {camera.status === "requesting" ? (
-                      <button type="button" onClick={camera.stopCamera}>
-                        {copy.cancel}
-                      </button>
-                    ) : (
-                      !complete && (
-                        <button
-                          type="button"
-                          className="primary"
-                          onClick={() => {
-                            setMessage(null);
-                            void camera.startCamera({ frameRate });
-                          }}
-                        >
-                          {camera.error ? copy.retry : copy.enable}
-                        </button>
-                      )
-                    )}
-                    {!complete && camera.status !== "requesting" && (
-                      <button
-                        type="button"
-                        className="stage-secondary"
-                        onClick={useSamples}
-                      >
-                        {copy.sample}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {remaining !== null && <Countdown remaining={remaining} />}
-              {showGrid && (camera.status === "ready" || mode === "sample") && (
-                <div className="camera-grid" aria-hidden="true" />
-              )}
-            </div>
-            {!complete && (
-              <div
-                className="camera-mode-rail"
-                aria-label="Capture mode"
-                role="group"
-              >
-                <Button
-                  variant={captureKind === "photo" ? "default" : "ghost"}
-                  className="h-11"
-                  aria-pressed={captureKind === "photo"}
-                  disabled={busy}
-                  onClick={() => setCaptureKind("photo")}
-                >
-                  Photo
-                </Button>
-                {template.photoCount > 1 && session.retakeIndex === null && (
-                  <Button
-                    variant={captureKind === "strip" ? "default" : "ghost"}
-                    className="h-11"
-                    aria-pressed={captureKind === "strip"}
-                    disabled={busy}
-                    onClick={() => setCaptureKind("strip")}
-                  >
-                    Photo strip
-                  </Button>
-                )}
-                {camera.status === "ready" &&
-                  mode === "camera" &&
-                  session.retakeIndex === null && (
-                    <>
-                      <Button
-                        variant={captureKind === "gif" ? "default" : "ghost"}
-                        className="h-11"
-                        aria-pressed={captureKind === "gif"}
-                        disabled={busy}
-                        onClick={() => setCaptureKind("gif")}
-                      >
-                        GIF
-                      </Button>
-                      {videoSupported && (
-                        <Button
-                          variant={
-                            captureKind === "video" ? "default" : "ghost"
+              onCancel={camera.stopCamera}
+              onUpload={() => openPhotoPicker()}
+              onDemo={useSamples}
+              toolbar={
+                <div className="stage-toolbar viewfinder-toolbar">
+                  <LayoutPicker
+                    open={layoutOpen}
+                    setOpen={setLayoutOpen}
+                    current={studioTemplate}
+                    busy={busy}
+                    customTemplates={customTemplates}
+                    showBuilder={builderOpen}
+                    setShowBuilder={setBuilderOpen}
+                    onSelect={askReset}
+                    onSave={
+                      gallery.loaded && !gallery.error
+                        ? async (newTemplate) => {
+                            await saveCustomTemplate(newTemplate);
+                            setCustomTemplates((items) => [
+                              ...items,
+                              newTemplate,
+                            ]);
                           }
-                          className="h-11"
-                          aria-pressed={captureKind === "video"}
-                          disabled={busy}
-                          onClick={() => setCaptureKind("video")}
-                        >
-                          Video
-                        </Button>
-                      )}
-                    </>
-                  )}
-              </div>
-            )}
-            <div className="capture-actions">
-              {busy ? (
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={cancelCapture}
-                >
-                  {copy.cancel}
-                </button>
-              ) : complete ? (
-                <button type="button" className="primary" onClick={edit}>
-                  {copy.review}
-                </button>
-              ) : (
-                <>
-                  <Button
-                    type="button"
-                    className="primary shutter-button"
-                    ref={shutterButton}
-                    disabled={mode !== "sample" && camera.status !== "ready"}
-                    onClick={() => {
-                      if (
-                        session.retakeIndex === null &&
-                        mode === "camera" &&
-                        (captureKind === "gif" || captureKind === "video")
-                      ) {
-                        void captureMotion(captureKind);
-                      } else void capture(captureKind === "strip");
-                    }}
-                  >
-                    <span className="shutter-dot" aria-hidden="true" />
-                    {session.retakeIndex !== null
-                      ? t.retake
-                      : mode === "camera" && captureKind === "gif"
-                        ? "Capture GIF"
-                        : mode === "camera" && captureKind === "video"
-                          ? "Record video"
-                          : captureKind === "strip"
-                            ? "Capture photo strip"
-                            : t.takePhoto}
-                  </Button>
-                  {template.photoCount > 1 && session.retakeIndex === null && (
-                    <button
-                      type="button"
-                      disabled={mode !== "sample" && camera.status !== "ready"}
-                      onClick={() => void capture(true)}
+                        : undefined
+                    }
+                  />
+                  <div className="viewfinder-telemetry">
+                    <span
+                      className={
+                        mode === "sample"
+                          ? "viewfinder-status sample-label"
+                          : "viewfinder-status"
+                      }
+                      data-ready={cameraReady}
                     >
-                      {autoInterval === 5
-                        ? copy.auto
-                        : `Auto strip (${autoInterval}s between photos)`}
-                    </button>
-                  )}
-                </>
-              )}
-              {!complete && !busy && (
-                <Button
-                  variant="outline"
-                  className="h-11"
-                  onClick={() => openPhotoPicker()}
-                >
-                  <ImagePlus aria-hidden="true" />
-                  {session.retakeIndex === null
-                    ? actions.importPhotos
-                    : actions.importReplacement}
-                </Button>
-              )}
-              {(session.photos.length > 0 || mode === "sample") && (
-                <button
-                  type="button"
-                  onClick={() => askReset()}
-                  disabled={busy}
-                >
-                  {copy.reset}
-                </button>
-              )}
-            </div>
+                      {complete ? t.photoComplete : status}
+                    </span>
+                    <span>
+                      {copy.progress}{" "}
+                      {session.retakeIndex !== null
+                        ? session.retakeIndex + 1
+                        : Math.min(
+                            session.photos.length + 1,
+                            template.photoCount,
+                          )}{" "}
+                      / {template.photoCount}
+                    </span>
+                  </div>
+                  <CaptureSettings
+                    open={settingsOpen}
+                    onOpenChange={setSettingsOpen}
+                    camera={camera}
+                    cameraReady={cameraReady}
+                    isSample={mode === "sample"}
+                    disabled={busy}
+                    multiShot={template.photoCount > 1}
+                    preferences={{
+                      autoInterval,
+                      mirror,
+                      grid: showGrid,
+                      sound: captureSound,
+                      flash: flashEnabled,
+                    }}
+                    onPreferencesChange={(changes) => {
+                      if (changes.autoInterval !== undefined)
+                        setAutoInterval(changes.autoInterval);
+                      if (changes.mirror !== undefined)
+                        setMirror(changes.mirror);
+                      if (changes.grid !== undefined) setShowGrid(changes.grid);
+                      if (changes.sound !== undefined)
+                        setCaptureSound(changes.sound);
+                      if (changes.flash !== undefined)
+                        setFlashEnabled(changes.flash);
+                    }}
+                    frameRate={frameRate}
+                    setFrameRate={setFrameRate}
+                    fullscreen={exportCapabilities.fullscreen}
+                    onToggleFullscreen={() => {
+                      const request = document.fullscreenElement
+                        ? document.exitFullscreen()
+                        : capturePanel.current?.requestFullscreen();
+                      void request?.catch(() => setMessage("capture"));
+                    }}
+                    videoSupported={videoSupported}
+                    onRecord={(kind) => void captureMotion(kind)}
+                  />
+                </div>
+              }
+            />
+          }
+          controls={
+            <CaptureControls
+              busy={busy}
+              ready={mode === "sample" || cameraReady}
+              retaking={session.retakeIndex !== null}
+              complete={complete}
+              hasSession={session.photos.length > 0 || mode === "sample"}
+              isMotion={captureKind === "gif" || captureKind === "video"}
+              shutterLabel={shutterLabel}
+              shutterRef={shutterButton}
+              timer={timer}
+              setTimer={setTimer}
+              onImport={() => openPhotoPicker()}
+              onSwitchCamera={
+                cameraReady && camera.devices.length > 1
+                  ? () => void camera.switchFacingMode(frameRate)
+                  : undefined
+              }
+              onShutter={() => {
+                if (
+                  session.retakeIndex === null &&
+                  cameraReady &&
+                  (captureKind === "gif" || captureKind === "video")
+                )
+                  void captureMotion(captureKind);
+                else void capture(captureKind === "strip");
+              }}
+              onCancel={cancelCapture}
+              onReview={edit}
+              onReset={() => askReset()}
+            />
+          }
+          modes={
+            !complete && (
+              <CaptureModes
+                value={captureKind}
+                choices={captureChoices}
+                disabled={busy}
+                onChange={setCaptureKind}
+              />
+            )
+          }
+          photos={
             <SessionFilmstrip
               session={session}
               count={template.photoCount}
@@ -1461,328 +1321,69 @@ export default function PhotoBooth({
                 dispatch({ type: "reorder", fromIndex, toIndex })
               }
             />
-            {!complete && (
-              <div className="capture-options">
-                <label>
-                  {copy.timer}
-                  <select
-                    aria-label={copy.timer}
-                    value={timer}
-                    onChange={(event) => setTimer(Number(event.target.value))}
-                    disabled={busy}
-                  >
-                    <option value={0}>{copy.noDelay}</option>
-                    <option value={3}>3 s</option>
-                    <option value={5}>5 s</option>
-                    <option value={10}>10 s</option>
-                  </select>
-                </label>
-                {mode === "camera" && (
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={mirror}
-                      onChange={(event) => setMirror(event.target.checked)}
-                      disabled={busy}
-                    />
-                    {copy.mirror}
-                  </label>
-                )}
-              </div>
-            )}
-            {mode === "camera" && camera.status === "ready" && (
-              <div className="capture-options">
-                {camera.devices.length > 1 && (
-                  <label>
-                    {actions.cameraDevice}
-                    <select
-                      disabled={busy}
-                      value={camera.activeDeviceId}
-                      onChange={(event) =>
-                        void camera.selectDevice(event.target.value, frameRate)
-                      }
-                    >
-                      {camera.devices.map(({ deviceId, label }) => (
-                        <option key={deviceId} value={deviceId}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <label>
-                  {actions.cameraResolution}
-                  <select
-                    value={camera.resolutionPreset}
-                    disabled={busy}
-                    onChange={(event) =>
-                      void camera.startCamera({
-                        resolution: event.target.value as ResolutionPreset,
-                        frameRate,
-                      })
-                    }
-                  >
-                    {Object.keys(RESOLUTION_CONSTRAINTS).map((value) => (
-                      <option key={value} value={value}>
-                        {value === "auto" ? "Automatic" : value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Preferred frame rate
-                  <select
-                    disabled={busy}
-                    value={frameRate ?? ""}
-                    onChange={(event) => {
-                      const next = Number(event.target.value) || undefined;
-                      setFrameRate(next);
-                      void camera.startCamera({ frameRate: next });
-                    }}
-                  >
-                    <option value="">Automatic</option>
-                    {[24, 30, 60].map((rate) => (
-                      <option key={rate} value={rate}>
-                        {rate} fps
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {camera.devices.length > 1 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void camera.switchFacingMode(frameRate)}
-                  >
-                    {actions.switchCamera}
-                  </button>
-                )}
-              </div>
-            )}
-            {mode === "camera" && camera.status === "ready" && (
-              <CameraHardware
-                capabilities={camera.capabilities}
-                disabled={busy}
-                apply={camera.applyTrackControl}
-              />
-            )}
-            {motionProgress && (
-              <p className="quiet-note" role="status">
-                {motionProgress}
-              </p>
-            )}
-            {motion && (
-              <section className="motion-preview" aria-label="Recorded clip">
-                {motion.format === "gif" ? (
-                  <img src={motion.src} alt="Recorded camera GIF" />
-                ) : (
-                  <video
-                    src={motion.src}
-                    controls
-                    playsInline
-                    aria-label="Recorded clip"
-                  />
-                )}
-                <div className="action-row">
+          }
+        >
+          <input
+            hidden
+            type="file"
+            ref={importInput}
+            accept={SUPPORTED_IMPORT_MIMES.join(",")}
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              void importPhotos(files, replacementIndex.current);
+            }}
+          />
+          {motionProgress && (
+            <p className="quiet-note" role="status">
+              {motionProgress}
+            </p>
+          )}
+          {motion && (
+            <section className="motion-preview" aria-label="Recorded clip">
+              {motion.format === "gif" ? (
+                <img src={motion.src} alt="Recorded camera GIF" />
+              ) : (
+                <video
+                  src={motion.src}
+                  controls
+                  playsInline
+                  aria-label="Recorded clip"
+                />
+              )}
+              <div className="action-row">
+                <Button asChild variant="outline">
                   <a
-                    className="text-button"
                     href={motion.src}
                     download={`photobooth-motion.${motion.format}`}
                   >
                     {t.download} {motion.format.toUpperCase()}
                   </a>
-                  <button
-                    type="button"
-                    disabled={!gallery.loaded || savingMotion}
-                    onClick={() => void saveMotion()}
-                  >
-                    {t.saveToGallery}
-                  </button>
-                  <button type="button" onClick={() => setMotion(null)}>
-                    {copy.close}
-                  </button>
-                </div>
-              </section>
-            )}
-            {!complete && (
-              <div className="capture-extra">
-                <FilterCarousel
-                  label={actions.previewFilter}
-                  value={capturePreset.id}
-                  onChange={setLivePreset}
-                  disabled={busy || session.photos.length > 0}
-                />
-                <AdaptiveDialog
-                  title={actions.captureSettings}
-                  description="Adjust timing and the viewfinder for this session."
-                  open={settingsOpen}
-                  onOpenChange={setSettingsOpen}
-                  trigger={
-                    <Button variant="outline" className="h-11">
-                      <Settings2 aria-hidden="true" />
-                      {actions.captureSettings}
-                    </Button>
-                  }
+                </Button>
+                <Button
+                  disabled={!gallery.loaded || savingMotion}
+                  onClick={() => void saveMotion()}
                 >
-                  <div className="capture-options">
-                    {template.photoCount > 1 && (
-                      <label>
-                        Seconds between photos
-                        <input
-                          type="number"
-                          min={1}
-                          max={30}
-                          value={autoInterval}
-                          disabled={busy}
-                          onChange={(event) => {
-                            const next = event.currentTarget.valueAsNumber;
-                            if (Number.isFinite(next))
-                              setAutoInterval(
-                                Math.min(30, Math.max(1, Math.round(next))),
-                              );
-                          }}
-                        />
-                      </label>
-                    )}
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={showGrid}
-                        onChange={(event) => setShowGrid(event.target.checked)}
-                      />{" "}
-                      {actions.grid}
-                    </label>
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        disabled={busy}
-                        checked={captureSound}
-                        onChange={(event) =>
-                          setCaptureSound(event.target.checked)
-                        }
-                      />{" "}
-                      {actions.sounds}
-                    </label>
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        disabled={busy}
-                        checked={flashEnabled}
-                        onChange={(event) =>
-                          setFlashEnabled(event.target.checked)
-                        }
-                      />{" "}
-                      {actions.flash}
-                    </label>
-                    {exportCapabilities.fullscreen && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const request = document.fullscreenElement
-                            ? document.exitFullscreen()
-                            : capturePanel.current?.requestFullscreen();
-                          void request?.catch(() => setMessage("capture"));
-                        }}
-                      >
-                        Toggle fullscreen
-                      </button>
-                    )}
-                    {camera.status === "ready" && mode === "camera" && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => {
-                            setSettingsOpen(false);
-                            void captureMotion("gif");
-                          }}
-                        >
-                          Capture 2-second GIF
-                        </button>
-                        {videoSupported && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setSettingsOpen(false);
-                              void captureMotion("video");
-                            }}
-                          >
-                            Record 3-second clip
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </AdaptiveDialog>
+                  {t.saveToGallery}
+                </Button>
+                <Button variant="ghost" onClick={() => setMotion(null)}>
+                  {copy.close}
+                </Button>
               </div>
-            )}
-          </section>
-          <aside className="strip-panel" aria-labelledby="strip-heading">
-            <h2 id="strip-heading">{copy.previewTitle}</h2>
-            <p>
-              {session.photos.length
-                ? `${session.photos.length} / ${template.photoCount} ${t.photos}`
-                : copy.previewNote}
-            </p>
-            <StripPreview
-              template={template}
-              studioTemplate={studioTemplate}
-              footerText={studioTemplate.defaultTheme.captionText}
-              photos={
-                session.photos.length
-                  ? session.photos
-                  : Array.from(
-                      { length: template.photoCount },
-                      (_, index) => samplePhotos[index % samplePhotos.length],
-                    )
-              }
-              caption={
-                session.photos.length ? copy.previewTitle : copy.sampleLabel
-              }
+            </section>
+          )}
+          {!complete && (
+            <FilterCarousel
+              label={actions.previewFilter}
+              value={capturePreset.id}
+              onChange={setLivePreset}
+              disabled={busy || session.photos.length > 0}
             />
-            <p className="quiet-note">
-              {template.size}
-              <br />
-              {copy.local}
-            </p>
-            {mode !== "sample" &&
-              camera.status !== "requesting" &&
-              !session.photos.length && (
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={useSamples}
-                >
-                  {copy.sample}
-                </button>
-              )}
-          </aside>
-        </div>
+          )}
+        </CameraWorkspace>
       )}
       {phase === "edit" && composition && (
         <>
-          <div className="edit-topline">
-            <p>{mode === "sample" ? copy.sampleLabel : copy.local}</p>
-            <div className="action-row">
-              <button
-                type="button"
-                onClick={() => {
-                  setPhase("capture");
-                  setMessage(null);
-                }}
-              >
-                {t.retake}
-              </button>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => askReset()}
-              >
-                {copy.reset}
-              </button>
-            </div>
-          </div>
           <Editor
             document={composition}
             onChange={updateDocument}
@@ -1797,11 +1398,16 @@ export default function PhotoBooth({
             }
             onExportArchive={exporting ? undefined : downloadProjectBackup}
             onExport={() => setExportOpen(true)}
+            onRetake={() => {
+              setPhase("capture");
+              setMessage(null);
+            }}
+            onReset={exporting ? undefined : () => askReset()}
             customTemplates={customTemplates}
           />
           <div className="export-bar export-quick-actions">
             <Button
-              variant="outline"
+              variant="ghost"
               className="h-11"
               disabled={exporting || !gallery.loaded || gallery.error}
               onClick={() => exportPhoto("gallery")}
@@ -1809,6 +1415,7 @@ export default function PhotoBooth({
               {t.saveToGallery}
             </Button>
             <Button
+              variant="ghost"
               className="h-11"
               disabled={exporting}
               onClick={() => exportPhoto("download")}

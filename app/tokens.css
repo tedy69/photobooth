@@ -1,56 +1,59 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #f7f6f2;
-  --foreground: #171717;
+  --background: #fafafc;
+  --foreground: #18181b;
   --card: #fff;
   --card-foreground: var(--foreground);
   --popover: #fff;
   --popover-foreground: var(--foreground);
-  --secondary: #efeee9;
+  --secondary: #f0f0f4;
   --secondary-foreground: var(--foreground);
-  --muted: #f0efeb;
-  --muted-foreground: #62625e;
-  --primary: #ddf478;
-  --primary-foreground: #171717;
-  --accent: #e8efdb;
-  --accent-foreground: #1c2515;
-  --border: #deded5;
-  --input: #deded5;
-  --ring: #586c31;
+  --muted: #f3f2f6;
+  --muted-foreground: #686873;
+  --primary: #7c3aed;
+  --primary-foreground: #fff;
+  --accent: #ede9fe;
+  --accent-foreground: #4c2291;
+  --rose: #fce7f3;
+  --border: #e4e4e7;
+  --input: #d8d6df;
+  --ring: #7c3aed;
   --destructive: #a2202a;
   --success: #316139;
   --warning: #795e22;
-  --camera: #101112;
-  --camera-ink: #f7f6f2;
-  --canvas: #e8e7e0;
+  --camera: #171420;
+  --camera-ink: #fafafa;
+  --canvas: #f1edf8;
   --overlay: #0c0c10;
-  --radius: 0.625rem;
+  --radius: 0.75rem;
 }
 
 .dark {
-  --background: #0b0d0d;
-  --foreground: #f7f6ef;
-  --card: #191b1b;
-  --popover: #1d2020;
-  --secondary: #232626;
-  --muted: #242626;
-  --muted-foreground: #abada4;
-  --accent: #344127;
-  --accent-foreground: #f0f9dd;
-  --border: #343735;
-  --input: #464b47;
-  --ring: #d8ed89;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #18181b;
+  --popover: #202024;
+  --secondary: #25252c;
+  --muted: #222228;
+  --muted-foreground: #a1a1aa;
+  --primary: #a78bfa;
+  --primary-foreground: #18181b;
+  --accent: #2e2447;
+  --accent-foreground: #ded0ff;
+  --rose: #44263b;
+  --border: #27272a;
+  --input: #494954;
+  --ring: #a78bfa;
   --destructive: #ff8888;
   --success: #a3dca5;
   --warning: #f3cb7a;
-  --canvas: #131616;
-  --camera: #090b0b;
+  --canvas: #221d2b;
+  --camera: #14121a;
 }
 
 @theme inline {
   --font-sans: "Geist Variable", system-ui, sans-serif;
-  --font-editorial: "Instrument Serif", Georgia, serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);

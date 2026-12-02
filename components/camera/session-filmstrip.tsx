@@ -3,6 +3,7 @@
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useId } from "react";
+import { LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,6 +36,7 @@ function FilmFrame({
   replace,
 }: Omit<FilmstripProps, "count"> & { index: number }) {
   const { t, copy, language } = useLanguage();
+  const reducedMotion = useReducedMotion();
   const actions = getStudioActions(language);
   const src = session.photos[index];
   const id = useId();
@@ -52,7 +54,14 @@ function FilmFrame({
     >
       <div className="frame-image">
         {src ? (
-          <img src={src} alt={`${copy.progress} ${label}`} style={{ filter }} />
+          <m.img
+            src={src}
+            alt={`${copy.progress} ${label}`}
+            style={{ filter }}
+            initial={reducedMotion ? false : { opacity: 0.55, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.2 }}
+          />
         ) : (
           <span>{String(label).padStart(2, "0")}</span>
         )}
@@ -147,9 +156,11 @@ export default function SessionFilmstrip({ count, ...props }: FilmstripProps) {
         tabIndex={0}
         aria-label={copy.previewTitle}
       >
-        {keys.map((key, index) => (
-          <FilmFrame key={key} index={index} {...props} />
-        ))}
+        <LazyMotion features={domAnimation}>
+          {keys.map((key, index) => (
+            <FilmFrame key={key} index={index} {...props} />
+          ))}
+        </LazyMotion>
       </div>
     </DragDropProvider>
   );

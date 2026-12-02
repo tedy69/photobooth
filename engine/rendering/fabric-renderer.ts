@@ -718,6 +718,8 @@ export async function renderStudioDocument(
       clipPath:
         radius > 0
           ? new Rect({
+              originX: "left",
+              originY: "top",
               left: slot.x,
               top: slot.y,
               width: slot.width,

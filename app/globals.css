@@ -3,8 +3,6 @@
 @import "tw-animate-css";
 @import "@fontsource-variable/geist/index.css";
 @import "@fontsource-variable/geist-mono/index.css";
-@import "@fontsource/instrument-serif/latin-400.css";
-@import "@fontsource/instrument-serif/latin-400-italic.css";
 @import "./tokens.css";
 @import "./studio-ui.css";
 
@@ -15,8 +13,8 @@
   --surface: var(--card);
   --ink: var(--foreground);
   --legacy-muted: var(--muted-foreground);
-  --line: #87897d;
-  --soft-line: #d9d9ce;
+  --line: #c5c2ce;
+  --soft-line: var(--border);
   --legacy-accent: var(--primary);
   --stage: var(--camera);
   --danger: #922d24;
@@ -27,8 +25,8 @@
   --surface: var(--card);
   --ink: var(--foreground);
   --legacy-muted: var(--muted-foreground);
-  --line: #969b8a;
-  --soft-line: #4b5145;
+  --line: #555260;
+  --soft-line: var(--border);
   --danger: #ffb4a8;
 }
 * {
@@ -58,22 +56,14 @@ a {
   outline-offset: 4px;
 }
 :where(.studio-shell, .document-page) {
-button,
-input,
-select,
-textarea {
+:is(button, input, select, textarea):not([data-slot]) {
   font: inherit;
-}
-button,
-select,
-input,
-textarea {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
   color: var(--ink);
 }
-button {
+button:not([data-slot]) {
   cursor: pointer;
   min-height: 44px;
   padding: 10px 16px;
@@ -83,27 +73,25 @@ button {
     background 0.16s,
     transform 0.16s;
 }
-button:hover:not(:disabled) {
+button:not([data-slot]):hover:not(:disabled) {
   background: var(--soft-line);
 }
-button:active:not(:disabled) {
+button:not([data-slot]):active:not(:disabled) {
   transform: translateY(1px);
 }
-button:disabled {
+button:not([data-slot]):disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
-button.primary {
+button.primary:not([data-slot]) {
   background: var(--legacy-accent);
-  border-color: #747d3d;
-  color: #20231f;
+  border-color: transparent;
+  color: var(--primary-foreground);
 }
-button.primary:hover:not(:disabled) {
-  background: #d5df70;
+button.primary:not([data-slot]):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 90%, var(--background));
 }
-input,
-select,
-textarea {
+:is(input, select, textarea):not([data-slot]) {
   min-height: 44px;
   padding: 10px 12px;
   width: 100%;
@@ -242,17 +230,6 @@ h2 {
 .session-nav span {
   margin-left: 5px;
 }
-.capture-workspace {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
-.layout-panel {
-  order: 2;
-}
-.layout-panel h2 {
-  margin-bottom: 16px;
-}
 .layout-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -357,16 +334,6 @@ h2 {
 .sample-stage-image {
   object-fit: cover;
 }
-.sample-label {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  background: #20231f;
-  color: #f5f3ec;
-  padding: 6px 10px;
-  font-size: 0.75rem;
-  border-radius: 4px;
-}
 .camera-empty {
   position: absolute;
   inset: 0;
@@ -406,17 +373,6 @@ h2 {
 }
 .camera-empty :focus-visible {
   outline-color: #f5f3ec;
-}
-.stage-secondary {
-  display: block;
-  border-color: transparent;
-  color: #f5f3ec;
-  background: transparent;
-  margin: 8px auto 0;
-  text-decoration: underline;
-}
-.camera-empty .stage-secondary:hover:not(:disabled) {
-  background: #42483d;
 }
 .captured-backdrop {
   position: absolute;
@@ -650,48 +606,6 @@ h2 {
   accent-color: #20231f;
   margin: 10px 0;
 }
-.capture-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-.capture-actions .primary {
-  flex: 1;
-}
-.shutter-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-.shutter-dot {
-  border: 2px solid #20231f;
-  border-radius: 50%;
-  width: 18px;
-  height: 18px;
-  background: #20231f;
-  box-shadow: inset 0 0 0 3px var(--legacy-accent);
-}
-.strip-panel {
-  order: 3;
-  border-top: 1px solid var(--soft-line);
-  padding-top: 20px;
-  display: grid;
-  grid-template-columns: 1fr 120px;
-  gap: 12px 20px;
-  align-items: start;
-}
-.strip-panel > p {
-  color: var(--legacy-muted);
-  font-size: 0.8125rem;
-  grid-column: 1;
-}
-.strip-panel .strip-preview {
-  grid-column: 2;
-  grid-row: 1/5;
-  width: 100%;
-}
 .strip-preview {
   position: relative;
   width: 160px;
@@ -744,26 +658,10 @@ h2 {
 .feedback button {
   margin-top: 12px;
 }
-.edit-topline {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-.edit-topline p {
-  font-size: 0.8125rem;
-  color: var(--legacy-muted);
-}
 .action-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.edit-workspace {
-  display: grid;
-  gap: 24px;
 }
 .composition-stage {
   min-width: 0;
@@ -800,11 +698,6 @@ h2 {
 .editor-tools {
   min-width: 0;
 }
-.tool-help {
-  font-size: 0.8125rem;
-  color: var(--legacy-muted);
-  margin-bottom: 16px;
-}
 details {
   border-bottom: 1px solid var(--soft-line);
   padding-bottom: 16px;
@@ -816,36 +709,6 @@ summary {
   padding: 10px 0;
   font-size: 0.9375rem;
   font-weight: 600;
-}
-.background-options {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-.background-options button {
-  height: 48px;
-  padding: 0;
-  overflow: hidden;
-  border-color: #74786d;
-}
-.background-options button[aria-pressed="true"] {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
-}
-.swatch-label {
-  display: block;
-  color: #20231f;
-  background: #fffef9;
-  font-size: 0.625rem;
-  margin-top: 15px;
-}
-.frame-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.frame-options button[aria-pressed="true"] {
-  border: 2px solid var(--ink);
 }
 .search-label {
   margin-bottom: 12px;
@@ -1099,23 +962,6 @@ dialog::backdrop {
     align-self: flex-end;
     flex-shrink: 0;
   }
-  .capture-workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 180px;
-    gap: 28px;
-    align-items: start;
-  }
-  .capture-panel {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .layout-panel {
-    grid-column: 1/-1;
-    grid-row: 1;
-  }
-  .layout-options {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
   .layout-option {
     flex-direction: column;
     align-items: center;
@@ -1124,19 +970,6 @@ dialog::backdrop {
   }
   .layout-option[aria-pressed="true"] {
     padding: 13px 7px;
-  }
-  .strip-panel {
-    display: flex;
-    flex-direction: column;
-    border-top: 0;
-    padding-top: 0;
-    grid-row: 2;
-    grid-column: 2;
-    gap: 12px;
-  }
-  .strip-panel .strip-preview {
-    width: 160px;
-    margin: 8px auto;
   }
   .photo-slot button {
     font-size: 0.75rem;
@@ -1149,10 +982,6 @@ dialog::backdrop {
   }
   .document-page {
     padding: 48px 28px 80px;
-  }
-  .edit-workspace {
-    grid-template-columns: minmax(0, 1fr) 280px;
-    gap: 28px;
   }
   .composition-stage {
     position: sticky;
@@ -1173,27 +1002,6 @@ dialog::backdrop {
   .studio-heading {
     margin-bottom: 40px;
   }
-  .capture-workspace {
-    grid-template-columns: 212px minmax(0, 1fr) 184px;
-    gap: 36px;
-  }
-  .layout-panel {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .capture-panel {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .strip-panel {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .layout-options {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
   .layout-option {
     flex-direction: row;
     align-items: center;
@@ -1206,10 +1014,6 @@ dialog::backdrop {
   }
   .layout-miniature {
     height: 46px;
-  }
-  .edit-workspace {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    gap: 40px;
   }
   .composition-stage {
     padding: 36px 24px;
@@ -1255,15 +1059,6 @@ dialog::backdrop {
   }
   .camera-empty h2 {
     margin-bottom: 8px;
-  }
-  .stage-secondary {
-    margin-top: 0;
-  }
-  .capture-actions {
-    flex-direction: column;
-  }
-  .capture-actions button {
-    width: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

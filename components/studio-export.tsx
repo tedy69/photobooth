@@ -204,10 +204,10 @@ export default function StudioExport({
       className="studio-export-dialog sm:max-w-3xl"
     >
       <Tabs value={tab} onValueChange={setTab} activationMode="manual">
-        <TabsList className="export-tabs h-auto">
+        <TabsList className="export-tabs grid h-auto w-full grid-flow-col auto-cols-fr">
           <TabsTrigger value="image" className="h-11">
             <Image aria-hidden="true" />
-            Image
+            Photo
           </TabsTrigger>
           <TabsTrigger value="print" className="h-11">
             <Printer aria-hidden="true" />
@@ -221,7 +221,7 @@ export default function StudioExport({
           )}
           <TabsTrigger value="files" className="h-11">
             <PackageOpen aria-hidden="true" />
-            Files
+            Project
           </TabsTrigger>
         </TabsList>
         <TabsContent value="image" className="export-proof-grid">
@@ -238,26 +238,17 @@ export default function StudioExport({
                 ...(webp ? [["webp", "WebP"]] : []),
               ]}
             />
-            <ExportSelect
-              label={actions.exportSize}
-              value={String(scale)}
-              disabled={disabled}
-              change={(value) => setScale(Number(value))}
-              options={[
-                ["1", actions.actualSize],
-                ["2", actions.highResolution],
-              ]}
-            />
-            <p className="font-mono text-xs text-muted-foreground">
+            <p className="export-dimensions">
               {Math.round(width * actualScale)} ×{" "}
               {Math.round(height * actualScale)} px
             </p>
-            <Button disabled={disabled} onClick={onDownload}>
+            <Button className="h-11" disabled={disabled} onClick={onDownload}>
               <Download aria-hidden="true" />
               {t.downloadStrip}
             </Button>
             <Button
-              variant="outline"
+              variant="secondary"
+              className="h-11"
               disabled={disabled || !canSave}
               onClick={onSave}
             >
@@ -265,7 +256,8 @@ export default function StudioExport({
             </Button>
             {shareAvailable && (
               <Button
-                variant="outline"
+                variant="ghost"
+                className="h-11"
                 disabled={disabled}
                 onClick={
                   preparedShare ? onShare : () => onExport({ kind: "share" })
@@ -275,6 +267,19 @@ export default function StudioExport({
                 {preparedShare ? "Share image" : "Prepare image to share"}
               </Button>
             )}
+            <details className="export-advanced">
+              <summary>Image options</summary>
+              <ExportSelect
+                label={actions.exportSize}
+                value={String(scale)}
+                disabled={disabled}
+                change={(value) => setScale(Number(value))}
+                options={[
+                  ["1", actions.actualSize],
+                  ["2", actions.highResolution],
+                ]}
+              />
+            </details>
           </div>
         </TabsContent>
         <TabsContent value="print" className="export-proof-grid">
@@ -311,34 +316,38 @@ export default function StudioExport({
               }
               options={paperSizes}
             />
-            <ExportSelect
-              label="Copies per sheet"
-              value={String(copies)}
-              disabled={disabled}
-              change={(value) => setCopies(Number(value))}
-              options={[1, 2, 3, 4].map((value) => [
-                String(value),
-                String(value),
-              ])}
-            />
-            <label className="export-checkbox">
-              <input
-                type="checkbox"
-                checked={cropMarks}
-                onChange={(event) => setCropMarks(event.target.checked)}
-              />
-              Crop marks
-            </label>
-            <p className="font-mono text-xs text-muted-foreground">
+            <p className="export-dimensions">
               {layout.widthIn} × {layout.heightIn} in
             </p>
             <Button
+              className="h-11"
               disabled={disabled}
               onClick={() => onExport({ kind: "pdf", options })}
             >
               <Download aria-hidden="true" />
               Download print PDF
             </Button>
+            <details className="export-advanced">
+              <summary>Print options</summary>
+              <ExportSelect
+                label="Copies per sheet"
+                value={String(copies)}
+                disabled={disabled}
+                change={(value) => setCopies(Number(value))}
+                options={[1, 2, 3, 4].map((value) => [
+                  String(value),
+                  String(value),
+                ])}
+              />
+              <label className="export-checkbox">
+                <input
+                  type="checkbox"
+                  checked={cropMarks}
+                  onChange={(event) => setCropMarks(event.target.checked)}
+                />
+                Crop marks
+              </label>
+            </details>
           </div>
         </TabsContent>
         {photoCount > 1 && (

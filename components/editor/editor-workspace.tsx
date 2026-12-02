@@ -3,11 +3,12 @@
 import { useState, type ReactNode } from "react";
 import {
   Brush,
-  Crop,
+  LayoutTemplate,
+  SlidersHorizontal,
+  WandSparkles,
   Image,
   Layers,
   PanelTopClose,
-  PanelTopOpen,
   Shapes,
   Sparkles,
   Type,
@@ -29,6 +30,8 @@ import { AdaptiveDialog } from "@/components/shared/adaptive-dialog";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export type EditorTool =
+  | "layout"
+  | "filters"
   | "background"
   | "frame"
   | "photos"
@@ -36,12 +39,24 @@ export type EditorTool =
   | "stickers"
   | "draw"
   | "layers";
-const tools: Array<{ id: EditorTool; label: string; icon: LucideIcon }> = [
-  { id: "photos", label: "Adjustments", icon: Crop },
-  { id: "background", label: "Background", icon: Image },
-  { id: "frame", label: "Frame", icon: Shapes },
+const tools: Array<{
+  id: EditorTool;
+  label: string;
+  icon: LucideIcon;
+  accessibleLabel?: string;
+}> = [
+  { id: "layout", label: "Layout", icon: LayoutTemplate },
+  { id: "filters", label: "Filters", icon: WandSparkles },
+  {
+    id: "photos",
+    label: "Adjust",
+    accessibleLabel: "Adjustments",
+    icon: SlidersHorizontal,
+  },
   { id: "text", label: "Text", icon: Type },
   { id: "stickers", label: "Stickers", icon: Sparkles },
+  { id: "background", label: "Background", icon: Image },
+  { id: "frame", label: "Frame", icon: Shapes },
   { id: "draw", label: "Draw", icon: Brush },
   { id: "layers", label: "Layers", icon: Layers },
 ];
@@ -62,20 +77,23 @@ export default function EditorWorkspace({
   setInspectorOpen: (open: boolean) => void;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
-  const [inspectorVisible, setInspectorVisible] = useState(true);
+  const [inspectorVisible, setInspectorVisible] = useState(false);
   const showPanel = !mobile && inspectorVisible;
   const rail = (
     <TooltipProvider delayDuration={250}>
       <div className="editor-tool-rail" role="group" aria-label="Editor tools">
-        {tools.map(({ id, label, icon: Icon }) => (
+        {tools.map(({ id, label, icon: Icon, accessibleLabel }) => (
           <Tooltip key={id}>
             <TooltipTrigger asChild>
               <Button
-                variant={id === tool ? "default" : "ghost"}
-                size="icon"
-                className="size-11"
-                aria-label={label}
-                aria-pressed={id === tool}
+                variant={
+                  id === tool && (inspectorOpen || showPanel)
+                    ? "secondary"
+                    : "ghost"
+                }
+                className="editor-tool h-12"
+                aria-label={accessibleLabel ?? label}
+                aria-pressed={id === tool && (inspectorOpen || showPanel)}
                 onClick={() => {
                   setTool(id);
                   if (mobile) setInspectorOpen(true);
@@ -83,25 +101,21 @@ export default function EditorWorkspace({
                 }}
               >
                 <Icon aria-hidden="true" />
-                <span className="mobile-editor-tool-label">{label}</span>
+                <span>{label}</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="right">{label}</TooltipContent>
+            <TooltipContent side="top">{label}</TooltipContent>
           </Tooltip>
         ))}
-        {!mobile && (
+        {showPanel && (
           <Button
             variant="ghost"
             size="icon"
-            className="mt-auto size-11"
-            aria-label={inspectorVisible ? "Hide inspector" : "Show inspector"}
-            onClick={() => setInspectorVisible(!inspectorVisible)}
+            className="size-11"
+            aria-label="Hide inspector"
+            onClick={() => setInspectorVisible(false)}
           >
-            {inspectorVisible ? (
-              <PanelTopClose aria-hidden="true" />
-            ) : (
-              <PanelTopOpen aria-hidden="true" />
-            )}
+            <PanelTopClose aria-hidden="true" />
           </Button>
         )}
       </div>
@@ -109,7 +123,6 @@ export default function EditorWorkspace({
   );
   return (
     <div className="professional-editor-body" data-mobile={mobile}>
-      {rail}
       <ResizablePanelGroup
         orientation="horizontal"
         className="studio-editor-panels"
@@ -129,7 +142,7 @@ export default function EditorWorkspace({
         <ResizablePanel
           id="canvas"
           minSize="44%"
-          defaultSize={showPanel ? "68%" : "100%"}
+          defaultSize={showPanel ? "72%" : "100%"}
         >
           {canvas}
         </ResizablePanel>
@@ -143,15 +156,16 @@ export default function EditorWorkspace({
             <ResizablePanel
               id="inspector"
               minSize={245}
-              defaultSize="32%"
+              defaultSize="28%"
               maxSize="56%"
               className="editor-inspector-panel"
             >
-              {inspector}
+              <div className="editor-inspector-scroll">{inspector}</div>
             </ResizablePanel>
           </>
         )}
       </ResizablePanelGroup>
+      {rail}
       {mobile && (
         <AdaptiveDialog
           title={
