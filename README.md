@@ -1,8 +1,8 @@
 # Photo Booth
 
-A browser photo studio built with Next.js, TypeScript and Fabric.js. Capture a
-photo strip, edit it with stickers, backgrounds and frames, then download PNG or
-JPEG. Camera access is explicit. Photo processing is local.
+A browser photo studio built with Next.js, TypeScript and Fabric.js. Capture or
+import photos, arrange and edit a strip, and export it as an image or print PDF.
+Camera activation is explicit. The studio processes photos on your device.
 
 ## Run locally
 
@@ -17,10 +17,7 @@ For a production build:
 
 ```sh
 npm run build
-mkdir -p .next/standalone/.next
-cp -R public .next/standalone/public
-cp -R .next/static .next/standalone/.next/static
-PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/server.js
+PORT=3000 HOSTNAME=127.0.0.1 npm start
 ```
 
 Next.js standalone output includes the /api/support server endpoint. Do not
@@ -29,12 +26,9 @@ replace this deployment with a static export.
 ## Verify
 
 ```sh
-npm run type-check
-npm run lint
-npm test
-npm audit
-npm run build
+npm run verify
 npx playwright install chromium
+PORT=3020 HOSTNAME=127.0.0.1 npm start
 npm run test:e2e
 ```
 
@@ -44,13 +38,21 @@ intercept support delivery; no unsolicited support messages are sent.
 
 ## Capabilities and data
 
-Five existing layouts, 15 stickers, 12 backgrounds, four frames, six languages,
-light and dark themes, a browser-local gallery, and PNG/JPEG export are retained.
-See [the capability audit](docs/capability-audit.md), [design decisions](DESIGN.md),
+- Choose a layout, import photos or enable a camera, and retake, replace, or
+  rearrange individual shots. Sample mode uses the bundled demo photographs.
+- The editor supports filters, per-photo adjustments, text, stickers, drawing,
+  backgrounds, frames, and undo and redo. Save Project keeps an editable copy.
+- Export a PNG, JPEG, supported WebP, print PDF, or photo GIF. Download original
+  photos or save a project backup to move it to another browser.
+- Drafts, projects, original photos, and the gallery use IndexedDB. The gallery
+  migrates older `galleryPhotos` data and offers a raw backup when it encounters
+  an unreadable record. Download important work before clearing browser data.
+- After the production app has finished preparing the offline cache, previously
+  saved drafts can be opened and edited without a connection. The browser
+  controls home-screen installation.
+
+See [implementation status](docs/IMPLEMENTATION_STATUS.md), [design decisions](DESIGN.md),
 [asset provenance](docs/assets.md), and [deployment instructions](docs/deployment.md).
-Gallery photos retain the original `galleryPhotos` localStorage key. A storage
-failure is reported without overwriting existing images. Download photos before
-clearing website data. Samples are labelled and use the original demo assets.
 
 ## Support configuration
 

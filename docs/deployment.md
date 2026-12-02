@@ -36,6 +36,17 @@ and a Docker health check. There is no public application port. The candidate
 starts on loopback. Check its routes, assets, health revision and support
 validation before switching the dedicated Nginx upstream.
 
+The production build packages `public/`, `/_next/static/`, and a generated
+`/sw.js` together inside the standalone output. The worker uses the build ID to
+identify its cache. An open studio prompts before activating a downloaded
+update. A release and its rollback must each use their own packaged assets.
+
+Browser-local gallery migration runs when a visitor opens the studio. A valid
+legacy gallery moves to IndexedDB before the localStorage copy is removed.
+An earlier release that reads only localStorage cannot display IndexedDB rows.
+Rolling the server back leaves browser IndexedDB intact. It becomes available
+again when the current studio is restored.
+
 ## Activate
 
 ```sh
