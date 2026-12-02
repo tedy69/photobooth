@@ -8,6 +8,17 @@ import {
 import { initialSession, sessionReducer, delay } from "@/lib/session";
 import { studioCopy } from "@/lib/studio-copy";
 import { parseGallery } from "@/hooks/use-photo-gallery";
+import { sanitizeSvg } from "@/lib/sanitize-svg";
+
+it("preserves local SVG references and removes external artwork references", () => {
+  const result = sanitizeSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" xml:base="/example/"><defs><circle id="dot" cx="4" cy="4" r="4"/></defs><use href="#dot"/><use href="external.svg#dot"/><rect width="10" height="10" fill="url(#paint)" filter="url(external.svg#effect)"/></svg>',
+  );
+  expect(result).toContain('href="#dot"');
+  expect(result).toContain('fill="url(#paint)"');
+  expect(result).not.toMatch(/external\.svg|xml:base/);
+});
+
 describe("composition and capture state", () => {
   it.each(templates)(
     "keeps $id print size and all slots inside the canvas",

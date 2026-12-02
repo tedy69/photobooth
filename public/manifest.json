@@ -3,6 +3,8 @@
   "short_name": "PhotoBooth",
   "description": "Take photos, edit a photo strip, and download your composition.",
   "start_url": "/",
+  "id": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f5f3ec",
   "theme_color": "#f5f3ec",

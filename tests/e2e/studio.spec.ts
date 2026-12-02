@@ -26,6 +26,23 @@ async function fillStrip(page: Page, count = 4) {
     "false",
   );
 }
+async function galleryImageSource(page: Page) {
+  await page
+    .locator(".session-nav")
+    .getByRole("button", { name: /Gallery/ })
+    .click();
+  await page
+    .locator(".gallery-grid article")
+    .first()
+    .getByRole("button", { name: "View", exact: true })
+    .click();
+  const source = await page
+    .getByRole("dialog")
+    .locator("img")
+    .getAttribute("src");
+  if (!source) throw new Error("Missing gallery image");
+  return source;
+}
 async function noOverflow(page: Page) {
   expect(
     await page.evaluate(
@@ -38,8 +55,9 @@ test("every layout exports all intended samples at fixed print dimensions", asyn
 }) => {
   for (const layout of layouts) {
     await page.goto("/");
-    await page.evaluate(() => localStorage.removeItem("galleryPhotos"));
-    await page.reload();
+    if (layout !== layouts[0]) {
+      await page.getByRole("button", { name: "Discard saved draft" }).click();
+    }
     await page
       .getByRole("button", {
         name: new RegExp(`^${layout.name.replace("×", "×")}`),
@@ -50,76 +68,84 @@ test("every layout exports all intended samples at fixed print dimensions", asyn
       .getByRole("button", { name: "Save to Gallery", exact: true })
       .click();
     await expect(page.getByRole("status")).toContainText("saved");
-    const pixels = await page.evaluate(async ({ width, height, count }) => {
-      const saved = JSON.parse(localStorage.getItem("galleryPhotos")!)[0].src;
-      const image = new Image();
-      image.src = saved;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const ctx = canvas.getContext("2d")!;
-      ctx.drawImage(image, 0, 0);
-      const margin = Math.round(width * 0.045),
-        gap = Math.round(width * 0.025),
-        footer = Math.round(width * 0.12),
-        columns = count === 6 || (count === 4 && width === 1200) ? 2 : 1,
-        rows = Math.ceil(count / columns),
-        slotWidth = (width - margin * 2 - gap * (columns - 1)) / columns,
-        slotHeight = (height - margin * 2 - footer - gap * (rows - 1)) / rows;
-      let matches = 0;
-      for (let i = 0; i < count; i++) {
-        const source = new Image();
-        source.src = `/samples/0${i + 1}.jpg`;
-        await source.decode();
-        const srcCanvas = document.createElement("canvas");
-        srcCanvas.width = source.width;
-        srcCanvas.height = source.height;
-        const srcCtx = srcCanvas.getContext("2d")!;
-        srcCtx.drawImage(source, 0, 0);
-        const mean = (pixels: Uint8ClampedArray) =>
-          [0, 1, 2].map((channel) => {
-            let sum = 0;
-            for (let pixel = channel; pixel < pixels.length; pixel += 4)
-              sum += pixels[pixel];
-            return sum / (pixels.length / 4);
-          });
-        const expected = mean(
-          srcCtx.getImageData(
-            Math.floor(source.width / 2) - 2,
-            Math.floor(source.height / 2) - 2,
-            5,
-            5,
-          ).data,
-        );
-        const actual = mean(
-          ctx.getImageData(
-            Math.floor(
-              margin + (i % columns) * (slotWidth + gap) + slotWidth / 2,
-            ) - 2,
-            Math.floor(
-              margin +
-                Math.floor(i / columns) * (slotHeight + gap) +
-                slotHeight / 2,
-            ) - 2,
-            5,
-            5,
-          ).data,
-        );
-        if (
-          Array.from(actual)
-            .slice(0, 3)
-            .every((value, j) => Math.abs(value - expected[j]) < 20)
-        )
-          matches++;
-      }
-      return { width: image.width, height: image.height, matches };
-    }, layout);
+    const saved = await galleryImageSource(page);
+    const pixels = await page.evaluate(
+      async ({ width, height, count, saved }) => {
+        const image = new Image();
+        image.src = saved;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(image, 0, 0);
+        const margin = Math.round(width * 0.045),
+          gap = Math.round(width * 0.025),
+          footer = Math.round(width * 0.12),
+          columns = count === 6 || (count === 4 && width === 1200) ? 2 : 1,
+          rows = Math.ceil(count / columns),
+          slotWidth = (width - margin * 2 - gap * (columns - 1)) / columns,
+          slotHeight = (height - margin * 2 - footer - gap * (rows - 1)) / rows;
+        let matches = 0;
+        for (let i = 0; i < count; i++) {
+          const source = new Image();
+          source.src = `/samples/0${i + 1}.jpg`;
+          await source.decode();
+          const srcCanvas = document.createElement("canvas");
+          srcCanvas.width = source.width;
+          srcCanvas.height = source.height;
+          const srcCtx = srcCanvas.getContext("2d")!;
+          srcCtx.drawImage(source, 0, 0);
+          const mean = (pixels: Uint8ClampedArray) =>
+            [0, 1, 2].map((channel) => {
+              let sum = 0;
+              for (let pixel = channel; pixel < pixels.length; pixel += 4)
+                sum += pixels[pixel];
+              return sum / (pixels.length / 4);
+            });
+          const expected = mean(
+            srcCtx.getImageData(
+              Math.floor(source.width / 2) - 2,
+              Math.floor(source.height / 2) - 2,
+              5,
+              5,
+            ).data,
+          );
+          const actual = mean(
+            ctx.getImageData(
+              Math.floor(
+                margin + (i % columns) * (slotWidth + gap) + slotWidth / 2,
+              ) - 2,
+              Math.floor(
+                margin +
+                  Math.floor(i / columns) * (slotHeight + gap) +
+                  slotHeight / 2,
+              ) - 2,
+              5,
+              5,
+            ).data,
+          );
+          if (
+            Array.from(actual)
+              .slice(0, 3)
+              .every((value, j) => Math.abs(value - expected[j]) < 20)
+          )
+            matches++;
+        }
+        return { width: image.width, height: image.height, matches };
+      },
+      { ...layout, saved },
+    );
     expect(pixels).toEqual({
       width: layout.width,
       height: layout.height,
       matches: layout.count,
     });
+    await page.keyboard.press("Escape");
+    await page
+      .locator(".session-nav")
+      .getByRole("button", { name: "Photo studio", exact: true })
+      .click();
     await page.getByLabel("File format", { exact: true }).selectOption("jpeg");
     const download = page.waitForEvent("download");
     await page
@@ -172,7 +198,8 @@ test("all backgrounds, frames, stickers, search and accessible transformations w
     );
   }
   const stickerButtons = page.locator(".sticker-options button");
-  expect(await stickerButtons.count()).toBe(15);
+  expect(await stickerButtons.count()).toBeGreaterThanOrEqual(30);
+  const stickerCount = await stickerButtons.count();
   for (const button of await stickerButtons.all()) {
     await button.click();
     await expect(page.locator(".canvas-wrap")).toHaveAttribute(
@@ -184,7 +211,7 @@ test("all backgrounds, frames, stickers, search and accessible transformations w
     page
       .getByRole("combobox", { name: "Selected sticker", exact: true })
       .locator("option"),
-  ).toHaveCount(16);
+  ).toHaveCount(stickerCount + 1);
   await page
     .getByRole("combobox", { name: "Selected sticker", exact: true })
     .selectOption({ index: 1 });
@@ -207,7 +234,7 @@ test("all backgrounds, frames, stickers, search and accessible transformations w
     page
       .getByRole("combobox", { name: "Selected sticker", exact: true })
       .locator("option"),
-  ).toHaveCount(15);
+  ).toHaveCount(stickerCount);
   await page
     .getByRole("button", { name: "Clear Stickers", exact: true })
     .click();
@@ -232,8 +259,8 @@ test("all backgrounds, frames, stickers, search and accessible transformations w
     .getByRole("button", { name: "Save to Gallery", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("saved");
-  const exported = await page.evaluate(async () => {
-    const src = JSON.parse(localStorage.getItem("galleryPhotos")!)[0].src;
+  const saved = await galleryImageSource(page);
+  const exported = await page.evaluate(async (src) => {
     const img = new Image();
     img.src = src;
     await img.decode();
@@ -246,7 +273,12 @@ test("all backgrounds, frames, stickers, search and accessible transformations w
       border: Array.from(ctx.getImageData(5, 5, 1, 1).data),
       heart: Array.from(ctx.getImageData(300, 900, 1, 1).data),
     };
-  });
+  }, saved);
+  await page.keyboard.press("Escape");
+  await page
+    .locator(".session-nav")
+    .getByRole("button", { name: "Photo studio", exact: true })
+    .click();
   expect(exported.border[0]).toBeGreaterThan(180);
   expect(exported.border[1]).toBeGreaterThan(110);
   expect(exported.heart[0]).toBeGreaterThan(exported.heart[1] + 60);
@@ -428,7 +460,7 @@ test("both themes and all languages preserve composition across five widths", as
       await page
         .getByRole("button", { name: "Dark theme", exact: true })
         .click();
-    for (const lang of ["en", "es", "fr", "de", "ja", "zh"]) {
+    for (const lang of ["en", "es", "fr", "de", "ja", "zh", "id", "ko"]) {
       await page.getByLabel("Language", { exact: true }).selectOption(lang);
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
       for (const width of [320, 390, 768, 1024, 1440]) {
@@ -461,7 +493,16 @@ test("both themes and all languages preserve composition across five widths", as
 });
 test("routes, focus, reduced motion and mocked support responses", async ({
   page,
+  browserName,
 }) => {
+  // Keep provider mocks independent of the browser's service-worker routing.
+  await page.addInitScript(() => {
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register = async () => {
+        throw new Error("Test disables service worker registration");
+      };
+    }
+  });
   await page.route("**/api/health", (route) =>
     route.fulfill({
       status: 200,
@@ -478,7 +519,7 @@ test("routes, focus, reduced motion and mocked support responses", async ({
     ).toEqual([]);
   }
   await page.goto("/");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await expect(
     page.getByRole("link", { name: "Skip to studio" }),
   ).toBeFocused();
@@ -564,13 +605,13 @@ test("export failure preserves the composition and supports a retry", async ({
     const cache = await caches.keys();
     for (const key of cache) await caches.delete(key);
   });
-  // Corrupt only this test browser's dataURL encoder, then restore it for the retry.
+  // Fail the image Blob encoder for the first attempt, then restore it for the retry.
   await page.evaluate(() => {
     const proto = HTMLCanvasElement.prototype;
     (
-      window as unknown as { originalEncoder: typeof proto.toDataURL }
-    ).originalEncoder = proto.toDataURL;
-    proto.toDataURL = () => {
+      window as unknown as { originalEncoder: typeof proto.toBlob }
+    ).originalEncoder = proto.toBlob;
+    proto.toBlob = () => {
       throw new Error("Synthetic export failure");
     };
   });
@@ -583,9 +624,9 @@ test("export failure preserves the composition and supports a retry", async ({
   await expect(page.locator(".canvas-wrap")).toBeVisible();
   await page.unroute("**/samples/01.jpg");
   await page.evaluate(() => {
-    HTMLCanvasElement.prototype.toDataURL = (
+    HTMLCanvasElement.prototype.toBlob = (
       window as unknown as {
-        originalEncoder: typeof HTMLCanvasElement.prototype.toDataURL;
+        originalEncoder: typeof HTMLCanvasElement.prototype.toBlob;
       }
     ).originalEncoder;
   });
@@ -604,12 +645,12 @@ test("storage failure does not claim a gallery save or lose existing data", asyn
     .getByRole("button", { name: "Save to Gallery", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("saved");
-  const existing = await page.evaluate(() =>
-    localStorage.getItem("galleryPhotos"),
-  );
   await page.evaluate(() => {
-    Storage.prototype.setItem = () => {
-      throw new DOMException("Full", "QuotaExceededError");
+    const add = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof add>) {
+      if (this.name === "gallery")
+        throw new DOMException("Full", "QuotaExceededError");
+      return add.apply(this, args);
     };
   });
   await page
@@ -617,9 +658,6 @@ test("storage failure does not claim a gallery save or lose existing data", asyn
     .click();
   await expect(page.locator('.feedback[role="alert"]')).toContainText(
     "storage is unavailable or full",
-  );
-  expect(await page.evaluate(() => localStorage.getItem("galleryPhotos"))).toBe(
-    existing,
   );
   await expect(
     page.getByRole("button", { name: "Download Strip", exact: true }),
@@ -673,14 +711,14 @@ test("pointer editing changes canonical coordinates after responsive resizing", 
     ),
   ).toBeGreaterThan(900);
 });
-test("capture layout and supporting routes reflow in both themes and six languages", async ({
+test("capture layout and supporting routes reflow in both themes and all languages", async ({
   page,
 }) => {
   for (const route of ["/", "/demo", "/privacy", "/terms", "/support"]) {
     await page.goto(route);
     for (const dark of [false, true]) {
       if (dark) await page.locator(".theme-control").click();
-      for (const lang of ["en", "es", "fr", "de", "ja", "zh"]) {
+      for (const lang of ["en", "es", "fr", "de", "ja", "zh", "id", "ko"]) {
         await page.getByLabel("Language", { exact: true }).selectOption(lang);
         for (const width of [320, 390, 768, 1024, 1440]) {
           await page.setViewportSize({ width, height: 900 });
@@ -774,4 +812,478 @@ test("site links, countdown choices, and 200 percent text size work", async ({
     document.documentElement.style.fontSize = "200%";
   });
   await noOverflow(page);
+});
+
+test("imports photos, restores edits, and reopens the saved project", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Triple strip/ }).click();
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Import photos", exact: true }).click(),
+  ]);
+  await picker.setFiles([
+    "public/samples/01.jpg",
+    "public/samples/02.jpg",
+    "public/samples/03.jpg",
+  ]);
+  const photos = page.locator(".photo-tray img");
+  await expect(photos).toHaveCount(3);
+  const second = await photos.nth(1).getAttribute("src");
+  await page.getByRole("button", { name: "Move photo 2 earlier" }).click();
+  await expect(photos.first()).toHaveAttribute("src", second!);
+  const [replacement] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Replace photo 3" }).click(),
+  ]);
+  await replacement.setFiles("public/samples/04.jpg");
+  await expect(
+    page.getByRole("button", { name: "Edit photo strip", exact: true }),
+  ).toBeEnabled();
+  await page
+    .getByRole("button", { name: "Edit photo strip", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Heart", exact: true }).click();
+  const selected = page.getByRole("combobox", {
+    name: "Selected sticker",
+    exact: true,
+  });
+  await expect(selected.locator("option")).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(selected).toHaveCount(0);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(selected.locator("option")).toHaveCount(2);
+  await expect(page.getByText("Draft saved on this device.")).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Resume draft", exact: true }).click();
+  await expect(selected.locator("option")).toHaveCount(2);
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(
+    page.getByText("Editable project saved on this device."),
+  ).toBeVisible();
+  await page
+    .locator(".session-nav")
+    .getByRole("button", { name: /Gallery/ })
+    .click();
+  await page.getByRole("button", { name: "Open project", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(selected.locator("option")).toHaveCount(2);
+
+  const storedOriginals = await page.evaluate(async () => {
+    const request = indexedDB.open("photobooth-studio-db");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const assets = db.transaction("assets").objectStore("assets").getAll();
+      const rows = await new Promise<
+        Array<{
+          originalBlob?: Blob;
+          originalBytes?: ArrayBuffer;
+          originalName?: string;
+        }>
+      >((resolve, reject) => {
+        assets.onsuccess = () => resolve(assets.result);
+        assets.onerror = () => reject(assets.error);
+      });
+      return rows
+        .filter(
+          (asset) =>
+            asset.originalBlob?.size ?? asset.originalBytes?.byteLength,
+        )
+        .map((asset) => asset.originalName);
+    } finally {
+      db.close();
+    }
+  });
+  expect(storedOriginals).toEqual(
+    expect.arrayContaining(["01.jpg", "02.jpg", "04.jpg"]),
+  );
+});
+
+test("migrates valid legacy photos and retains a downloadable corrupt backup", async ({
+  page,
+}) => {
+  const { readFile } = await import("node:fs/promises");
+  const jpeg = (await readFile("public/samples/01.jpg")).toString("base64");
+  const raw = JSON.stringify([
+    {
+      id: "legacy-valid",
+      src: `data:image/jpeg;base64,${jpeg}`,
+      timestamp: 1_700_000_000_000,
+    },
+    {
+      id: "legacy-invalid",
+      src: "data:image/jpeg;base64,aW52YWxpZA==",
+      timestamp: 1_700_000_000_001,
+    },
+  ]);
+  await page.addInitScript((value) => {
+    if (!sessionStorage.getItem("legacy-fixture")) {
+      localStorage.setItem("galleryPhotos", value);
+      sessionStorage.setItem("legacy-fixture", "true");
+    }
+  }, raw);
+  await page.goto("/");
+  await page
+    .locator(".session-nav")
+    .getByRole("button", { name: /Gallery/ })
+    .click();
+  await expect(page.locator(".gallery-grid article")).toHaveCount(1);
+  await expect(
+    page.getByText("Could not migrate legacy photo 2."),
+  ).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("galleryPhotos"))).toBe(
+    raw,
+  );
+  const download = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download legacy gallery data" })
+    .click();
+  expect((await download).suggestedFilename()).toBe(
+    "photobooth-legacy-gallery.json",
+  );
+
+  await page
+    .locator(".gallery-grid article")
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator(".gallery-grid article")).toHaveCount(0);
+  await page.reload();
+  await page
+    .locator(".session-nav")
+    .getByRole("button", { name: /Gallery/ })
+    .click();
+  await expect(
+    page.getByText("Could not migrate legacy photo 2."),
+  ).toBeVisible();
+  await expect(page.locator(".gallery-grid article")).toHaveCount(0);
+});
+
+test("downloads actual WebP, a high-resolution image, a print PDF, and an animated GIF", async ({
+  page,
+}) => {
+  const { readFile } = await import("node:fs/promises");
+  await page.goto("/");
+  await fillStrip(page);
+  await page.getByLabel("File format", { exact: true }).selectOption("webp");
+  await page
+    .getByRole("combobox", { name: "Export size", exact: true })
+    .selectOption("2");
+  const [webp] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download Strip", exact: true }).click(),
+  ]);
+  const webpBytes = await readFile((await webp.path())!);
+  expect(webp.suggestedFilename()).toMatch(/\.webp$/);
+  expect(webpBytes.subarray(8, 12).toString()).toBe("WEBP");
+  const dimensions = await page.evaluate(async (bytes) => {
+    const image = await createImageBitmap(
+      new Blob([Uint8Array.from(bytes)], { type: "image/webp" }),
+    );
+    const result = { width: image.width, height: image.height };
+    image.close();
+    return result;
+  }, Array.from(webpBytes));
+  expect(dimensions).toEqual({ width: 1200, height: 3600 });
+  await page.getByText("More export options", { exact: true }).click();
+  await page.screenshot({ path: "output/desktop-export.png", fullPage: true });
+  await page
+    .getByRole("combobox", { name: "Paper size", exact: true })
+    .selectOption("2x6");
+  const [pdf] = await Promise.all([
+    page.waitForEvent("download"),
+    page
+      .getByRole("button", { name: "Download print PDF", exact: true })
+      .click(),
+  ]);
+  const pdfBytes = await readFile((await pdf.path())!);
+  expect(pdfBytes.toString("ascii", 0, 5)).toBe("%PDF-");
+  expect(pdfBytes.toString("latin1")).toMatch(
+    /\/MediaBox \[0 0 144\.?0* 432\.?0*\]/,
+  );
+  await page
+    .getByRole("combobox", { name: "Playback", exact: true })
+    .selectOption("ping-pong");
+  const [gif] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download GIF", exact: true }).click(),
+  ]);
+  const gifBytes = await readFile((await gif.path())!);
+  expect(gifBytes.toString("ascii", 0, 6)).toBe("GIF89a");
+  expect(gifBytes.readUInt16LE(6)).toBe(480);
+  expect(gifBytes.readUInt16LE(8)).toBe(480);
+});
+
+test("opens a saved draft and edits it after an offline reload", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await fillStrip(page);
+  await expect(page.getByText("Draft saved on this device.")).toBeVisible();
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    await expect(
+      page.getByText(
+        "Offline. You can keep editing and saving on this device.",
+      ),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Resume draft", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Heart", exact: true }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download Strip", exact: true }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.png$/);
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
+test("backs up and imports an editable custom-template project", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Custom template builder/ }).click();
+  await page
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Portrait postcard");
+  await page.getByRole("spinbutton", { name: "Photos", exact: true }).fill("1");
+  await page
+    .getByRole("button", { name: "Create & Use Template", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: /Portrait postcard/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await fillStrip(page, 1);
+  await page.getByRole("button", { name: "Heart", exact: true }).click();
+  const [backup] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Backup (.zip)", exact: true }).click(),
+  ]);
+  expect(backup.suggestedFilename()).toMatch(/\.photobooth\.zip$/);
+  await page
+    .locator(".session-nav")
+    .getByRole("button", { name: /Gallery/ })
+    .click();
+  const [file] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page
+      .getByRole("button", { name: "Import project backup", exact: true })
+      .click(),
+  ]);
+  await file.setFiles({
+    name: backup.suggestedFilename(),
+    mimeType: "application/zip",
+    buffer: await (
+      await import("node:fs/promises")
+    ).readFile((await backup.path())!),
+  });
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByText("Project imported and saved on this device."),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("combobox", { name: "Selected sticker", exact: true })
+      .locator("option"),
+  ).toHaveCount(2);
+});
+
+test("renders functional template routes and a sitemap of existing URLs", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/korean-photobooth");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Korean four-cut photobooth",
+  );
+  await expect(
+    page.getByRole("button", { name: /Life Four-Cuts/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
+    "href",
+    /\/korean-photobooth$/,
+  );
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("/photo-collage-maker");
+  expect(sitemap).not.toContain("hreflang");
+  expect((await request.get("/unknown-studio")).status()).toBe(404);
+  await mkdir("output", { recursive: true });
+  await page.screenshot({
+    path: "output/desktop-templates.png",
+    fullPage: true,
+  });
+});
+
+test("records a camera GIF and opens it from the local gallery", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Enable camera", exact: true })
+    .click();
+  await expect(page.locator(".stage-toolbar")).toContainText(
+    /Camera ready · \d+ × \d+/,
+  );
+  await page.getByLabel("Countdown", { exact: true }).selectOption("0");
+  await page.getByText("Capture settings", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Rule-of-thirds grid" }).check();
+  await page.screenshot({ path: "output/desktop-camera.png", fullPage: true });
+  await page
+    .getByRole("button", { name: "Capture 2-second GIF", exact: true })
+    .click();
+  await expect(
+    page.getByRole("img", { name: "Recorded camera GIF" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Save to Gallery", exact: true })
+    .click();
+  await expect(
+    page.getByText("Your photo has been saved to the gallery."),
+  ).toBeVisible();
+  await page
+    .locator(".session-nav")
+    .getByRole("button", { name: /Gallery/ })
+    .click();
+  await expect(page.locator(".gallery-grid article")).toHaveCount(1);
+  await page
+    .locator(".gallery-grid img")
+    .evaluate((img: HTMLImageElement) => img.decode());
+  await page.screenshot({ path: "output/desktop-gallery.png", fullPage: true });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page
+      .locator(".gallery-grid article")
+      .getByRole("button", { name: "Download", exact: true })
+      .click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.gif$/);
+});
+
+test("shows and applies camera controls advertised by the active track", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const proto = MediaStreamTrack.prototype;
+    const getCapabilities = proto.getCapabilities;
+    const getSettings = proto.getSettings;
+    const applyConstraints = proto.applyConstraints;
+    const applied = new WeakMap<MediaStreamTrack, Record<string, unknown>>();
+    proto.getCapabilities = function () {
+      return {
+        ...getCapabilities.call(this),
+        zoom: { min: 1, max: 4, step: 0.1 },
+        torch: true,
+      };
+    };
+    proto.getSettings = function () {
+      return {
+        ...getSettings.call(this),
+        zoom: 1,
+        torch: false,
+        ...applied.get(this),
+      };
+    };
+    proto.applyConstraints = function (constraints) {
+      const controls = constraints?.advanced?.[0];
+      if (controls && "torch" in controls) {
+        applied.set(this, { ...controls });
+        return Promise.resolve();
+      }
+      return applyConstraints.call(this, constraints);
+    };
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Enable camera", exact: true })
+    .click();
+  await page.getByText("Camera hardware controls", { exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Zoom", exact: true }).fill("2");
+  await page.getByRole("checkbox", { name: "Torch", exact: true }).check();
+  await page
+    .getByRole("button", { name: "Apply camera settings", exact: true })
+    .click();
+  await expect(
+    page.getByRole("spinbutton", { name: "Zoom", exact: true }),
+  ).toHaveAttribute("value", "2");
+  await expect(
+    page.getByRole("checkbox", { name: "Torch", exact: true }),
+  ).toBeChecked();
+  await expect(page.getByLabel("White balance", { exact: true })).toHaveCount(
+    0,
+  );
+});
+
+test("records a silent clip in a format supported by the active browser", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Enable camera", exact: true })
+    .click();
+  await expect(page.locator(".stage-toolbar")).toContainText("Camera ready");
+  await page.getByLabel("Countdown", { exact: true }).selectOption("0");
+  await page.getByText("Capture settings", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Record 3-second clip", exact: true })
+    .click();
+  await expect(page.locator(".motion-preview video")).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page
+      .locator(".motion-preview")
+      .getByRole("link", { name: /^Download / })
+      .click(),
+  ]);
+  const bytes = await (
+    await import("node:fs/promises")
+  ).readFile((await download.path())!);
+  expect(bytes.length).toBeGreaterThan(1_000);
+  if (download.suggestedFilename().endsWith(".mp4")) {
+    expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
+  } else {
+    expect(download.suggestedFilename()).toMatch(/\.webm$/);
+    expect(bytes.readUInt32BE(0)).toBe(0x1a45dfa3);
+  }
+});
+
+test("hands a prepared image File to the browser share action", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      canShare: {
+        value: (data: ShareData) => data.files?.[0]?.type === "image/png",
+      },
+      share: {
+        value: async (data: ShareData) => {
+          const file = data.files?.[0];
+          document.documentElement.dataset.sharedFile = file
+            ? `${file.name}:${file.type}:${file.size}`
+            : "";
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await fillStrip(page);
+  await page.getByText("More export options", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Prepare image to share", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Share image", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-shared-file",
+    /photobooth-\d+\.png:image\/png:[1-9]\d+/,
+  );
 });

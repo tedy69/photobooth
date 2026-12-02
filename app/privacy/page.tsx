@@ -21,7 +21,7 @@ export default function PrivacyPage() {
         {new Intl.DateTimeFormat(language, {
           dateStyle: "long",
           timeZone: "Asia/Jakarta",
-        }).format(new Date("2026-10-14T00:00:00Z"))}
+        }).format(new Date("2026-12-02T00:00:00+07:00"))}
       </p>
       <div className="prose">
         {privacyCopy[language].map((paragraph, i) => (

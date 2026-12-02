@@ -20,8 +20,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Test production server
         run: |
-          cp -R public .next/standalone/public
-          cp -R .next/static .next/standalone/.next/static
           PORT=3020 HOSTNAME=0.0.0.0 node .next/standalone/server.js &
           for attempt in $(seq 1 30); do curl -fsS http://localhost:3020/api/health && break; sleep 1; done
           npm run test:e2e

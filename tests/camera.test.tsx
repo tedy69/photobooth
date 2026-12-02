@@ -142,19 +142,30 @@ describe("camera recovery and lifecycle", () => {
     expect(element.srcObject).toBeNull();
     expect(element.pause).toHaveBeenCalled();
   });
-  it("reports a stream interruption and stops the track", async () => {
+  it("tries one fallback after a stream interruption and reports a second interruption", async () => {
     const media = stream();
+    const fallback = stream();
+    const getUserMedia = vi
+      .fn()
+      .mockResolvedValueOnce(media.value)
+      .mockResolvedValueOnce(fallback.value);
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
-      value: { getUserMedia: vi.fn().mockResolvedValue(media.value) },
+      value: { getUserMedia },
     });
     const { result } = renderHook(useCamera);
     result.current[0].current = video(true);
     await act(() => result.current[1].startCamera());
-    act(() => media.track.onended?.());
+    await act(async () => {
+      media.track.onended?.();
+    });
+    expect(result.current[1].status).toBe("ready");
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(media.track.stop).toHaveBeenCalledOnce();
+    act(() => fallback.track.onended?.());
     expect(result.current[1].status).toBe("error");
     expect(result.current[1].error).toBe("busy");
-    expect(media.track.stop).toHaveBeenCalled();
+    expect(fallback.track.stop).toHaveBeenCalledOnce();
   });
   it("captures the full usable frame and mirrors only when selected", () => {
     const drawImage = vi.fn();

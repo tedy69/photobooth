@@ -2,31 +2,34 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import {
-  normalizeSticker,
-  renderComposition,
-  templateGeometry,
-  type Composition,
-  type StickerObject,
-  type StickerPlacement,
-} from "@/lib/composition";
+  renderStudioDocument,
+  type StudioFabricObject,
+} from "@/engine/rendering/fabric-renderer";
+import { resolveTemplateGeometry } from "@/engine/composition/document";
+import { getStudioTemplate } from "@/engine/composition/templates";
+import type { StudioDocument, StudioLayer, StudioTemplate } from "@/types/studio";
+
 export function useComposition(
-  composition: Composition,
-  onChange: (stickers: StickerPlacement[]) => void,
+  doc: StudioDocument,
+  onLayersChange: (layers: StudioLayer[], snapshotBefore?: StudioDocument) => void,
   selectedId: string | null,
   onSelect: (id: string | null) => void,
+  customTemplates: StudioTemplate[] = [],
 ) {
   const elementRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<Canvas | null>(null);
   const renderingRef = useRef(false);
-  const latest = useRef({ composition, onChange, onSelect });
+  const latest = useRef({ doc, onLayersChange, onSelect, customTemplates });
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
   const [revision, setRevision] = useState(0);
+
   useEffect(() => {
-    latest.current = { composition, onChange, onSelect };
+    latest.current = { doc, onLayersChange, onSelect, customTemplates };
   });
+
   useEffect(() => {
     if (!elementRef.current || !containerRef.current) return;
     const canvas = new Canvas(elementRef.current, {
@@ -36,41 +39,90 @@ export function useComposition(
       enablePointerEvents: true,
     });
     canvasRef.current = canvas;
-    const changed = ({ target }: { target?: StickerObject }) => {
-      if (!target?.placementId) return;
-      const { composition: current, onChange: update } = latest.current;
-      const geometry = templateGeometry(current.template);
+
+    const changed = ({ target }: { target?: StudioFabricObject }) => {
+      const layerId = target?.studioLayerId;
+      if (!layerId) return;
+      const { doc: current, onLayersChange: update, customTemplates: custom } =
+        latest.current;
+      const template = getStudioTemplate(current.templateId, custom);
+      const geometry = resolveTemplateGeometry(
+        template,
+        current.settings.frame.marginScale,
+        current.settings.frame.gapScale,
+      );
+
+      let nextX = Math.max(0, Math.min(geometry.width, target.left ?? 0));
+      let nextY = Math.max(0, Math.min(geometry.height, target.top ?? 0));
+      if (current.settings.snapToGrid && current.settings.gridSize > 1) {
+        const g = current.settings.gridSize;
+        nextX = Math.round(nextX / g) * g;
+        nextY = Math.round(nextY / g) * g;
+      }
+      // Center snap within 10px
+      if (Math.abs(nextX - geometry.width / 2) < 10) {
+        nextX = geometry.width / 2;
+      }
+
+      const nextRotation = (((target.angle ?? 0) % 360) + 360) % 360;
+
       update(
-        current.stickers.map((sticker) =>
-          sticker.id === target.placementId
-            ? normalizeSticker(
-                {
-                  ...sticker,
-                  x: target.left,
-                  y: target.top,
-                  rotation: target.angle,
-                  size: target.getScaledWidth(),
-                },
-                geometry.width,
-                geometry.height,
-              )
-            : sticker,
-        ),
+        current.layers.map((layer) => {
+          if (layer.id !== layerId) return layer;
+          if (layer.type === "sticker") {
+            return {
+              ...layer,
+              x: nextX,
+              y: nextY,
+              rotation: nextRotation,
+              size: Math.max(30, Math.min(geometry.width, target.getScaledWidth())),
+            };
+          }
+          if (layer.type === "text") {
+            const scaleFactor = Math.max(
+              0.2,
+              ((target.scaleX ?? 1) + (target.scaleY ?? 1)) / 2,
+            );
+            return {
+              ...layer,
+              x: nextX,
+              y: nextY,
+              rotation: nextRotation,
+              fontSize: Math.max(
+                10,
+                Math.min(320, Math.round(layer.fontSize * scaleFactor)),
+              ),
+            };
+          }
+          return {
+            ...layer,
+            x: nextX,
+            y: nextY,
+            rotation: nextRotation,
+          };
+        }),
       );
     };
+
     const select = () => {
       if (renderingRef.current) return;
-      latest.current.onSelect(
-        (canvas.getActiveObject() as StickerObject | undefined)?.placementId ??
-          null,
-      );
+      const active = canvas.getActiveObject() as StudioFabricObject | undefined;
+      latest.current.onSelect(active?.studioLayerId ?? null);
     };
+
     canvas.on("object:modified", changed);
     canvas.on("selection:created", select);
     canvas.on("selection:updated", select);
     canvas.on("selection:cleared", select);
+
     const resize = () => {
-      const geometry = templateGeometry(latest.current.composition.template);
+      const { doc: current, customTemplates: custom } = latest.current;
+      const template = getStudioTemplate(current.templateId, custom);
+      const geometry = resolveTemplateGeometry(
+        template,
+        current.settings.frame.marginScale,
+        current.settings.frame.gapScale,
+      );
       const available = containerRef.current?.clientWidth ?? 280;
       const width = Math.min(
         available - 32,
@@ -84,9 +136,11 @@ export function useComposition(
       );
       canvas.calcOffset();
     };
+
     const observer = new ResizeObserver(resize);
     observer.observe(containerRef.current);
     resize();
+
     return () => {
       observer.disconnect();
       canvas.off();
@@ -94,6 +148,7 @@ export function useComposition(
       void canvas.dispose();
     };
   }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -101,42 +156,60 @@ export function useComposition(
     let active = true;
     setStatus("loading");
     renderingRef.current = true;
-    void renderComposition(canvas, composition, controller.signal, true)
+
+    void renderStudioDocument(canvas, doc, {
+      signal: controller.signal,
+      interactive: true,
+      customTemplates,
+    })
       .then(() => {
         if (!active) return;
-        const geometry = templateGeometry(composition.template);
+        const template = getStudioTemplate(doc.templateId, customTemplates);
+        const geometry = resolveTemplateGeometry(
+          template,
+          doc.settings.frame.marginScale,
+          doc.settings.frame.gapScale,
+        );
         const available = containerRef.current?.clientWidth ?? 280;
         const width = Math.min(
           available - 32,
           geometry.width,
           (520 * geometry.width) / geometry.height,
         );
-        canvas.setDimensions(
-          { width, height: (width * geometry.height) / geometry.width },
-          { cssOnly: true },
-        );
-        canvas.calcOffset();
+        if (width > 0) {
+          canvas.setDimensions(
+            { width, height: (width * geometry.height) / geometry.width },
+            { cssOnly: true },
+          );
+          canvas.calcOffset();
+        }
         renderingRef.current = false;
         setStatus("ready");
       })
       .catch(() => {
-        if (active) setStatus("error");
+        if (active) {
+          renderingRef.current = false;
+          setStatus("error");
+        }
       });
+
     return () => {
       active = false;
       controller.abort();
     };
-  }, [composition, revision]);
+  }, [doc, revision, customTemplates]);
+
   useEffect(() => {
     if (status !== "ready" || !canvasRef.current) return;
     const canvas = canvasRef.current;
     const object = canvas
       .getObjects()
-      .find((item) => (item as StickerObject).placementId === selectedId);
+      .find((item) => (item as StudioFabricObject).studioLayerId === selectedId);
     if (object) canvas.setActiveObject(object);
     else canvas.discardActiveObject();
     canvas.requestRenderAll();
   }, [selectedId, status]);
+
   return [
     elementRef,
     containerRef,
