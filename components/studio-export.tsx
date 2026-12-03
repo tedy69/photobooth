@@ -240,7 +240,7 @@ export default function StudioExport({
             </details>
           </div>
         </TabsContent>
-        <TabsContent value="print" className="export-proof-grid">
+        <TabsContent value="print" className="export-proof-grid pb-4">
           <div className="export-proof">
             <div
               className="paper-proof"
