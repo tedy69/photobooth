@@ -9,31 +9,23 @@ import { Input } from "@/components/ui/input";
 import TemplateArtwork from "./template-artwork";
 import { templatePreviews } from "@/lib/template-previews";
 import type { StudioTemplate, TemplateCategory } from "@/types/studio";
+import { useLanguage } from "@/hooks/use-language";
+import { photoCountLabel } from "@/lib/translations/public";
+import { catalogCopy, templateDescription, templateName } from "@/lib/translations/catalog";
 
-const categories: Array<{
-  value: TemplateCategory | "all" | "featured" | "film" | "cute";
-  label: string;
-}> = [
-  { value: "featured", label: "Featured" },
-  { value: "all", label: "All" },
-  { value: "korean", label: "Korean" },
-  { value: "classic", label: "Classic" },
-  { value: "film", label: "Film" },
-  { value: "polaroid", label: "Polaroid" },
-  { value: "cute", label: "Cute" },
-  { value: "grid", label: "Collage" },
-  { value: "social", label: "Social" },
-  { value: "events", label: "Occasions" },
-  { value: "custom", label: "Custom" },
-];
+const categories = [
+  "featured", "all", "korean", "classic", "film", "polaroid", "cute", "grid", "social", "events", "custom",
+] as const satisfies readonly (TemplateCategory | "all" | "featured" | "film" | "cute")[];
 
 export default function TemplateLibrary({
   templates,
 }: {
   templates: StudioTemplate[];
 }) {
-  const [category, setCategory] =
-    useState<(typeof categories)[number]["value"]>("featured");
+  const { language } = useLanguage();
+  const copy = catalogCopy[language];
+  const format = new Intl.NumberFormat(language);
+  const [category, setCategory] = useState<(typeof categories)[number]>("featured");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<StudioTemplate | null>(null);
   const [customTemplates, setCustomTemplates] = useState<StudioTemplate[]>([]);
@@ -51,7 +43,7 @@ export default function TemplateLibrary({
     };
   }, [category]);
   const results = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    const term = query.trim().toLocaleLowerCase(language);
     return [...templates, ...customTemplates].filter((template) => {
       const matches =
         category === "all" ||
@@ -64,18 +56,18 @@ export default function TemplateLibrary({
       return (
         matches &&
         (!term ||
-          [template.name, template.description, ...template.tags].some((s) =>
-            s.toLowerCase().includes(term),
+          [templateName(template, language), templateDescription(template, language), template.name, ...template.tags].some((s) =>
+            s.toLocaleLowerCase(language).includes(term),
           ))
       );
     });
-  }, [category, query, templates, customTemplates]);
+  }, [category, query, templates, customTemplates, language]);
 
   return (
     <div className="template-library">
       <header>
-        <h1>Find your layout.</h1>
-        <p>From four-cuts to collages. Pick a layout and make it yours.</p>
+        <h1>{copy.title}</h1>
+        <p>{copy.intro}</p>
       </header>
       <div className="template-search">
         <label className="relative max-w-sm min-w-0 grow">
@@ -86,24 +78,24 @@ export default function TemplateLibrary({
           <Input
             className="h-11 pl-9"
             type="search"
-            placeholder="Search templates"
+            placeholder={copy.search}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            aria-label="Search templates"
+            aria-label={copy.search}
           />
         </label>
         <Button asChild variant="outline" className="h-11">
           <Link href="/studio?builder=1#custom-template" prefetch={false}>
-            <Plus aria-hidden="true" /> Create template
+            <Plus aria-hidden="true" /> {copy.create}
           </Link>
         </Button>
       </div>
       <div
         className="template-categories"
-        aria-label="Template categories"
+        aria-label={copy.categories}
         role="group"
       >
-        {categories.map(({ value, label }) => (
+        {categories.map((value) => (
           <Button
             key={value}
             variant={category === value ? "secondary" : "ghost"}
@@ -111,7 +103,7 @@ export default function TemplateLibrary({
             aria-pressed={category === value}
             onClick={() => setCategory(value)}
           >
-            {label}
+            {copy[value]}
           </Button>
         ))}
       </div>
@@ -132,11 +124,8 @@ export default function TemplateLibrary({
             </div>
             <div className="showcase-info">
               <div>
-                <h2>{template.name}</h2>
-                <p>
-                  {template.photoCount}{" "}
-                  {template.photoCount === 1 ? "photo" : "photos"}
-                </p>
+                <h2>{templateName(template, language)}</h2>
+                <p>{photoCountLabel(language, template.photoCount)}</p>
               </div>
               <ArrowUpRight aria-hidden="true" />
             </div>
@@ -146,15 +135,13 @@ export default function TemplateLibrary({
       {!results.length && (
         <p role="status" className="py-10 text-muted-foreground">
           {category === "custom" && !query
-            ? "Custom layouts you make in the studio will appear here."
-            : "No templates match. Try a different name or category."}
+            ? copy.emptyCustom
+            : copy.emptySearch}
         </p>
       )}
       <AdaptiveDialog
-        title={selected?.name ?? "Template preview"}
-        description={
-          selected?.description ?? "View this layout with sample photos."
-        }
+        title={selected ? templateName(selected, language) : copy.preview}
+        description={selected ? templateDescription(selected, language) : copy.previewInfo}
         open={Boolean(selected)}
         onOpenChange={(open) => {
           if (!open) setSelected(null);
@@ -166,12 +153,12 @@ export default function TemplateLibrary({
               <TemplateArtwork template={selected} />
             </div>
             <p className="font-mono text-xs text-muted-foreground">
-              {selected.photoCount} photos · {selected.geometry.width} ×{" "}
-              {selected.geometry.height} px · {selected.sizeLabel}
+              {photoCountLabel(language, selected.photoCount)} · {format.format(selected.geometry.width)} ×{" "}
+              {format.format(selected.geometry.height)} px · {selected.sizeLabel}
             </p>
             <Button asChild className="h-11">
               <Link href={`/studio?template=${selected.id}`} prefetch={false}>
-                Use this template <ArrowUpRight aria-hidden="true" />
+                {copy.use} <ArrowUpRight aria-hidden="true" />
               </Link>
             </Button>
           </div>

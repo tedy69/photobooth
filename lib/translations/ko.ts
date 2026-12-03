@@ -90,7 +90,7 @@ export const ko: Translations = {
     '아니요. 모든 카메라 영상, 필터, GIF, 편집 및 갤러리 저장은 브라우저 내부에서만 처리됩니다.',
 
   privacyPolicy: '개인정보 처리방침',
-  privacyLastUpdated: '최종 업데이트: 2026년 12월 2일',
+  privacyLastUpdated: '최종 업데이트 {date}',
   privacyIntro:
     '이 개인정보 처리방침은 Photo Booth 웹 스튜디오의 로컬 데이터 처리 방식을 설명합니다.',
   privacyInfoCollection: '수집하는 정보',
@@ -114,7 +114,7 @@ export const ko: Translations = {
   privacyContactText: 'gmail@tedyfazrin.com 또는 지원 센터로 문의해 주세요.',
 
   termsOfService: '이용약관',
-  termsLastUpdated: '최종 업데이트: 2026년 12월 2일',
+  termsLastUpdated: '최종 업데이트 {date}',
   termsIntro: 'Photo Booth 웹 스튜디오 이용약관입니다.',
   termsAcceptance: '약관 동의',
   termsAcceptanceText: '본 서비스를 이용하면 약관에 동의하는 것으로 간주됩니다.',

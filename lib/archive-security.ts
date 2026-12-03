@@ -1,3 +1,5 @@
+import { identifyHeif, isHeifMime } from "./heif-format";
+
 /**
  * Security guards for importing project archives (.zip) and JSON templates.
  * Prevents zip-slip path traversal, zip bombs, oversized entries, and invalid MIME payloads.
@@ -80,5 +82,6 @@ export function isAllowedImageMagicBytes(
   if (declaredMime === "image/webp") return isWebp;
   if (declaredMime === "image/gif") return isGif;
   if (declaredMime === "image/avif") return isAvif;
+  if (declaredMime && isHeifMime(declaredMime)) return Boolean(identifyHeif(bytes));
   return !declaredMime && (isPng || isJpeg || isWebp || isGif || isAvif);
 }

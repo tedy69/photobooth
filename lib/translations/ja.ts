@@ -85,7 +85,7 @@ export const ja: Translations = {
 
   // Privacy Page
   privacyPolicy: 'プライバシーポリシー',
-  privacyLastUpdated: '最終更新日：2025年6月13日',
+  privacyLastUpdated: '最終更新日 {date}',
   privacyIntro:
     'このプライバシーポリシーは、フォトブース（「私たち」、「当社」、または「我々」）がフォトブースWebアプリケーションを使用する際に情報を収集、使用、保護する方法について説明します。',
   privacyInfoCollection: '収集する情報',
@@ -112,7 +112,7 @@ export const ja: Translations = {
 
   // Terms Page
   termsOfService: '利用規約',
-  termsLastUpdated: '最終更新日：2025年6月13日',
+  termsLastUpdated: '最終更新日 {date}',
   termsIntro:
     'フォトブースへようこそ！この利用規約（「規約」）は、フォトブースWebアプリケーションの使用を規定します。',
   termsAcceptance: '規約の受諾',

@@ -12,15 +12,11 @@ import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
+import { cameraCopy } from "@/lib/translations/camera";
 
 export type CaptureKind = "photo" | "strip" | "gif" | "video";
 
-const captureModes = [
-  ["photo", "Photo"],
-  ["strip", "Photo strip"],
-  ["gif", "GIF"],
-  ["video", "Video"],
-] as const;
+const captureModes: readonly CaptureKind[] = ["photo", "strip", "gif", "video"];
 
 export function CaptureModes({
   value,
@@ -34,13 +30,15 @@ export function CaptureModes({
   onChange: (value: CaptureKind) => void;
 }) {
   const reduce = useReducedMotion();
+  const { language } = useLanguage();
+  const labels = cameraCopy[language];
 
   return (
-    <div className="camera-mode-rail" aria-label="Capture mode" role="group">
+    <div className="camera-mode-rail" aria-label={labels.captureMode} role="group">
       <LazyMotion features={domMax}>
         {captureModes
-          .filter(([kind]) => choices.includes(kind))
-          .map(([kind, label]) => (
+          .filter((kind) => choices.includes(kind))
+          .map((kind) => (
             <Button
               key={kind}
               variant="ghost"
@@ -57,7 +55,7 @@ export function CaptureModes({
                   aria-hidden="true"
                 />
               )}
-              <span>{label}</span>
+              <span>{kind === "gif" ? "GIF" : labels[kind]}</span>
             </Button>
           ))}
       </LazyMotion>

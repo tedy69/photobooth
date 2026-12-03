@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useLanguage } from "@/hooks/use-language";
+import { cameraCopy } from "@/lib/translations/camera";
 import type {
   CameraCapabilitiesInfo,
   CameraControlPatch,
@@ -15,6 +19,14 @@ export default function CameraHardware({
   disabled: boolean;
   apply: (changes: CameraControlPatch) => Promise<boolean>;
 }) {
+  const { language } = useLanguage();
+  const copy = cameraCopy[language];
+  const modes: Record<string, string> = {
+    none: copy.none,
+    manual: copy.manual,
+    "single-shot": copy.singleShot,
+    continuous: copy.continuous,
+  };
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const {
@@ -38,7 +50,7 @@ export default function CameraHardware({
 
   return (
     <details className="capture-settings">
-      <summary>Camera hardware controls</summary>
+      <summary>{copy.hardware}</summary>
       <form
         key={JSON.stringify(capabilities)}
         onSubmit={async (event) => {
@@ -66,12 +78,12 @@ export default function CameraHardware({
         <fieldset
           className="capture-options hardware-fields"
           disabled={pending || disabled}
-          aria-label="Available camera controls"
+          aria-label={copy.available}
         >
           {zoom && (
             <label>
-              Zoom
-              <input
+              {copy.zoom}
+              <Input
                 type="number"
                 name="zoom"
                 min={zoom.min}
@@ -84,8 +96,8 @@ export default function CameraHardware({
           )}
           {exposureCompensation && (
             <label>
-              Exposure compensation
-              <input
+              {copy.exposure}
+              <Input
                 type="number"
                 name="exposure"
                 min={exposureCompensation.min}
@@ -98,25 +110,25 @@ export default function CameraHardware({
           )}
           {focusModes.length > 0 && (
             <label>
-              Focus mode
+              {copy.focus}
               <select name="focus" defaultValue={currentFocusMode ?? ""}>
-                <option value="">Camera default</option>
+                <option value="">{copy.defaultMode}</option>
                 {focusModes.map((mode) => (
-                  <option key={mode}>{mode}</option>
+                  <option key={mode} value={mode}>{Object.hasOwn(modes, mode) ? modes[mode] : mode}</option>
                 ))}
               </select>
             </label>
           )}
           {whiteBalanceModes.length > 0 && (
             <label>
-              White balance
+              {copy.whiteBalance}
               <select
                 name="whiteBalance"
                 defaultValue={currentWhiteBalanceMode ?? ""}
               >
-                <option value="">Camera default</option>
+                <option value="">{copy.defaultMode}</option>
                 {whiteBalanceModes.map((mode) => (
-                  <option key={mode}>{mode}</option>
+                  <option key={mode} value={mode}>{Object.hasOwn(modes, mode) ? modes[mode] : mode}</option>
                 ))}
               </select>
             </label>
@@ -128,15 +140,15 @@ export default function CameraHardware({
                 name="torch"
                 defaultChecked={torchEnabled}
               />{" "}
-              Torch
+              {copy.torch}
             </label>
           )}
-          <button type="submit">Apply camera settings</button>
+          <Button type="submit" className="min-h-11 h-auto whitespace-normal">{copy.apply}</Button>
         </fieldset>
       </form>
       {error && (
         <p className="feedback error" role="alert">
-          The camera could not apply these settings. Try different values.
+          {copy.applyError}
         </p>
       )}
     </details>

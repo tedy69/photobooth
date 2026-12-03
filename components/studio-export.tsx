@@ -11,22 +11,18 @@ import {
 } from "lucide-react";
 import type { GifPlaybackMode } from "@/engine/animation/gif-encoder";
 import {
-  getPrintLayout,
+  getPrintRaster,
   type PrintSheetOptions,
 } from "@/engine/export/print-layout";
+import { exportRasterSize } from "@/engine/export/raster-size";
 import type { StudioDocument, StudioTemplate } from "@/types/studio";
 import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
+import { exportCopy } from "@/lib/translations/export";
 import { AdaptiveDialog } from "@/components/shared/adaptive-dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { OptionField as ExportSelect } from "@/components/shared/option-field";
 
 export type ExportFormat = "png" | "jpeg" | "webp";
 export type ExtraExport =
@@ -42,39 +38,7 @@ const paperSizes = [
   ["6x8", "6 × 8 in"],
   ["a5", "A5"],
   ["a4", "A4"],
-];
-
-function ExportSelect({
-  label,
-  value,
-  options,
-  change,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  options: string[][];
-  change: (value: string) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="grid gap-1.5">
-      <span className="text-sm font-medium">{label}</span>
-      <Select value={value} onValueChange={change} disabled={disabled}>
-        <SelectTrigger className="h-11 w-full" aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="z-[80]">
-          {options.map(([key, text]) => (
-            <SelectItem key={key} value={key}>
-              {text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
+] as const;
 
 function useExportProof(
   open: boolean,
@@ -163,6 +127,7 @@ export default function StudioExport({
 }) {
   const { t, copy, language } = useLanguage();
   const actions = getStudioActions(language);
+  const labels = exportCopy[language];
   const [tab, setTab] = useState("image");
   const [pageSize, setPageSize] =
     useState<PrintSheetOptions["pageSize"]>("4x6");
@@ -179,26 +144,19 @@ export default function StudioExport({
     targetPpi: 300,
     bleedMm: 0,
   };
-  const layout = getPrintLayout(
-    options,
-    doc.dimensions.width / doc.dimensions.height,
-  );
   const { width, height } = doc.dimensions;
-  const actualScale = Math.min(
-    scale,
-    2,
-    4096 / Math.max(width, height),
-    Math.sqrt(12000000 / (width * height)),
-  );
+  const { layout, ppi } = getPrintRaster(options, width, height);
+  const imageSize = exportRasterSize(width, height, scale);
+  const formatter = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const proofImage = proof.src ? (
-    <img src={proof.src} alt="Current composition" />
+    <img src={proof.src} alt={labels.composition} />
   ) : (
-    <p>{proof.failed ? "Preview unavailable" : t.processing}</p>
+    <p>{proof.failed ? labels.failedPreview : t.processing}</p>
   );
   return (
     <AdaptiveDialog
-      title="Export your print"
-      description="Choose an image, print sheet, animation, or project archive."
+      title={labels.title}
+      description={labels.help}
       open={open}
       onOpenChange={onOpenChange}
       className="studio-export-dialog sm:max-w-3xl"
@@ -207,21 +165,21 @@ export default function StudioExport({
         <TabsList className="export-tabs grid h-auto w-full grid-flow-col auto-cols-fr">
           <TabsTrigger value="image" className="h-11">
             <Image aria-hidden="true" />
-            Photo
+            {t.photo.charAt(0).toLocaleUpperCase(language) + t.photo.slice(1)}
           </TabsTrigger>
           <TabsTrigger value="print" className="h-11">
             <Printer aria-hidden="true" />
-            Print
+            {labels.print}
           </TabsTrigger>
           {photoCount > 1 && (
             <TabsTrigger value="animation" className="h-11">
               <Film aria-hidden="true" />
-              Animation
+              {labels.animation}
             </TabsTrigger>
           )}
           <TabsTrigger value="files" className="h-11">
             <PackageOpen aria-hidden="true" />
-            Project
+            {labels.project}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="image" className="export-proof-grid">
@@ -235,12 +193,12 @@ export default function StudioExport({
               options={[
                 ["png", "PNG"],
                 ["jpeg", "JPEG"],
-                ...(webp ? [["webp", "WebP"]] : []),
+                ...(webp ? [["webp", "WebP"] as const] : []),
               ]}
             />
             <p className="export-dimensions">
-              {Math.round(width * actualScale)} ×{" "}
-              {Math.round(height * actualScale)} px
+              {formatter.format(imageSize.width)} ×{" "}
+              {formatter.format(imageSize.height)} px
             </p>
             <Button className="h-11" disabled={disabled} onClick={onDownload}>
               <Download aria-hidden="true" />
@@ -264,11 +222,11 @@ export default function StudioExport({
                 }
               >
                 <Share2 aria-hidden="true" />
-                {preparedShare ? "Share image" : "Prepare image to share"}
+                {preparedShare ? labels.share : labels.prepareShare}
               </Button>
             )}
             <details className="export-advanced">
-              <summary>Image options</summary>
+              <summary>{labels.imageOptions}</summary>
               <ExportSelect
                 label={actions.exportSize}
                 value={String(scale)}
@@ -286,14 +244,14 @@ export default function StudioExport({
           <div className="export-proof">
             <div
               className="paper-proof"
-              aria-label="Print preview"
+              aria-label={labels.printPreview}
+              role="img"
               style={{ aspectRatio: layout.widthIn / layout.heightIn }}
             >
               {layout.placements.map(({ x, y, drawW, drawH }, i) => (
                 <div
                   key={i}
                   className="paper-placement"
-                  data-crop={cropMarks}
                   style={{
                     left: `${(x / layout.widthIn) * 100}%`,
                     top: `${(y / layout.heightIn) * 100}%`,
@@ -304,11 +262,22 @@ export default function StudioExport({
                   {proof.src && <img src={proof.src} alt="" />}
                 </div>
               ))}
+              {layout.marks.map(([x1, y1, x2, y2], index) => (
+                <span aria-hidden="true" key={index} className="absolute"
+                  style={{
+                    left: `${(x1 / layout.widthIn) * 100}%`,
+                    top: `${(y1 / layout.heightIn) * 100}%`,
+                    width: `${((x2 - x1) / layout.widthIn) * 100}%`,
+                    height: `${((y2 - y1) / layout.heightIn) * 100}%`,
+                    background: "#62625e",
+                    minHeight: 1, minWidth: 1,
+                  }} />
+              ))}
             </div>
           </div>
           <div className="export-options-stack">
             <ExportSelect
-              label="Paper size"
+              label={labels.paperSize}
               value={pageSize}
               disabled={disabled}
               change={(value) =>
@@ -317,7 +286,7 @@ export default function StudioExport({
               options={paperSizes}
             />
             <p className="export-dimensions">
-              {layout.widthIn} × {layout.heightIn} in
+              {formatter.format(layout.widthIn)} × {formatter.format(layout.heightIn)} in · {formatter.format(ppi)} PPI
             </p>
             <Button
               className="h-11"
@@ -325,18 +294,18 @@ export default function StudioExport({
               onClick={() => onExport({ kind: "pdf", options })}
             >
               <Download aria-hidden="true" />
-              Download print PDF
+              {labels.downloadPdf}
             </Button>
             <details className="export-advanced">
-              <summary>Print options</summary>
+              <summary>{labels.printOptions}</summary>
               <ExportSelect
-                label="Copies per sheet"
+                label={labels.copies}
                 value={String(copies)}
                 disabled={disabled}
                 change={(value) => setCopies(Number(value))}
                 options={[1, 2, 3, 4].map((value) => [
                   String(value),
-                  String(value),
+                  formatter.format(value),
                 ])}
               />
               <label className="export-checkbox">
@@ -345,7 +314,7 @@ export default function StudioExport({
                   checked={cropMarks}
                   onChange={(event) => setCropMarks(event.target.checked)}
                 />
-                Crop marks
+                {labels.cropMarks}
               </label>
             </details>
           </div>
@@ -353,24 +322,24 @@ export default function StudioExport({
         {photoCount > 1 && (
           <TabsContent value="animation" className="export-options-stack pt-4">
             <ExportSelect
-              label="Playback"
+              label={labels.playback}
               value={playback}
               disabled={disabled}
               change={(value) => setPlayback(value as GifPlaybackMode)}
               options={[
-                ["loop", "Loop"],
-                ["ping-pong", "Back and forth"],
-                ["reverse", "Reverse"],
+                ["loop", labels.loop],
+                ["ping-pong", labels.alternate],
+                ["reverse", labels.reverse],
               ]}
             />
             <ExportSelect
-              label="Frames per second"
+              label={labels.fps}
               value={String(fps)}
               disabled={disabled}
               change={(value) => setFps(Number(value))}
               options={[1, 2, 4, 8].map((value) => [
                 String(value),
-                String(value),
+                formatter.format(value),
               ])}
             />
             <Button
@@ -378,8 +347,9 @@ export default function StudioExport({
               onClick={() => onExport({ kind: "gif", playback, fps })}
             >
               <Download aria-hidden="true" />
-              Download GIF
+              {labels.downloadGif}
             </Button>
+            <p className="quiet-note">{labels.editedFrames}</p>
           </TabsContent>
         )}
         <TabsContent value="files" className="export-options-stack pt-4">
@@ -388,10 +358,10 @@ export default function StudioExport({
             disabled={disabled}
             onClick={() => onExport({ kind: "originals" })}
           >
-            Download original photos (.zip)
+            {labels.originals}
           </Button>
           <Button variant="outline" disabled={disabled} onClick={onBackup}>
-            Backup (.zip)
+            {labels.backup}
           </Button>
         </TabsContent>
       </Tabs>
@@ -399,7 +369,7 @@ export default function StudioExport({
         <div className="flex items-center justify-between gap-3">
           <p aria-live="polite">{t.processing}</p>
           <Button variant="outline" onClick={onCancel}>
-            Cancel export
+            {labels.cancel}
           </Button>
         </div>
       )}

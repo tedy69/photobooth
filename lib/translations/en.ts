@@ -97,7 +97,7 @@ export const en: Translations = {
 
   // Privacy Page
   privacyPolicy: 'Privacy Policy',
-  privacyLastUpdated: 'Last updated: June 13, 2025',
+  privacyLastUpdated: 'Last updated {date}',
   privacyIntro:
     'This Privacy Policy describes how Photo Booth ("we", "our", or "us") collects, uses, and protects your information when you use our photo booth web application.',
   privacyInfoCollection: 'Information We Collect',
@@ -124,7 +124,7 @@ export const en: Translations = {
 
   // Terms Page
   termsOfService: 'Terms of Service',
-  termsLastUpdated: 'Last updated: June 13, 2025',
+  termsLastUpdated: 'Last updated {date}',
   termsIntro:
     'Welcome to Photo Booth! These Terms of Service ("Terms") govern your use of our photo booth web application.',
   termsAcceptance: 'Acceptance of Terms',

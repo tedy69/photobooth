@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import PhotoBooth from "@/components/photo-booth";
+import StudioGuide from "@/components/landing/studio-guide";
 import { STUDIO_ORIGIN, studioPages } from "@/lib/studio-pages";
 
 type Props = { params: Promise<{ studio: string }> };
@@ -15,7 +15,8 @@ export function generateStaticParams() {
 async function getPage(params: Props["params"]) {
   const { studio } = await params;
   if (!Object.hasOwn(studioPages, studio)) notFound();
-  return { studio, page: studioPages[studio as keyof typeof studioPages] };
+  const slug = studio as keyof typeof studioPages;
+  return { studio: slug, page: studioPages[slug] };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -56,23 +57,9 @@ export default async function StudioPage({ params }: Props) {
       />
       <PhotoBooth
         initialTemplateId={page.templateId}
-        title={page.title}
-        intro={page.intro}
+        landing={studio}
       />
-      <section className="studio-guide" aria-labelledby="studio-instructions">
-        <h2 id="studio-instructions">Using this layout</h2>
-        <p>{page.instructions}</p>
-        <nav aria-label="Other photo layouts">
-          <Link href="/">All layouts</Link>
-          {Object.entries(studioPages)
-            .filter(([slug]) => slug !== studio)
-            .map(([slug, other]) => (
-              <Link key={slug} href={`/${slug}`}>
-                {other.title}
-              </Link>
-            ))}
-        </nav>
-      </section>
+      <StudioGuide slug={studio} />
     </>
   );
 }

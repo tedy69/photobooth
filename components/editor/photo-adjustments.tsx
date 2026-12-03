@@ -7,41 +7,46 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { DEFAULT_MANUAL_ADJUSTMENTS } from "@/lib/schemas";
 import type { ManualAdjustments } from "@/types/studio";
+import { useLanguage } from "@/hooks/use-language";
+import { photoToolsCopy } from "@/lib/translations/photo-tools";
+import { message } from "@/lib/translations/locale";
 
 const groups = [
   {
-    label: "Light",
+    label: "light",
     sliders: [
-      ["exposure", "Exposure", -100, 100, 1],
-      ["brightness", "Brightness", -100, 100, 1],
-      ["contrast", "Contrast", -100, 100, 1],
-      ["highlights", "Highlights", -100, 100, 1],
-      ["shadows", "Shadows", -100, 100, 1],
+      ["exposure", -100, 100, 1],
+      ["brightness", -100, 100, 1],
+      ["contrast", -100, 100, 1],
+      ["highlights", -100, 100, 1],
+      ["shadows", -100, 100, 1],
+      ["gamma", 0.5, 2, 0.05],
     ],
   },
   {
-    label: "Color",
+    label: "color",
     sliders: [
-      ["temperature", "Temperature", -100, 100, 1],
-      ["tint", "Tint", -100, 100, 1],
-      ["saturation", "Saturation", -100, 100, 1],
-      ["vibrance", "Vibrance", -100, 100, 1],
+      ["temperature", -100, 100, 1],
+      ["tint", -100, 100, 1],
+      ["saturation", -100, 100, 1],
+      ["vibrance", -100, 100, 1],
     ],
   },
   {
-    label: "Effects",
+    label: "effects",
     sliders: [
-      ["fade", "Film fade", 0, 100, 1],
-      ["grain", "Film grain", 0, 100, 1],
-      ["vignette", "Vignette", 0, 100, 1],
-      ["sharpness", "Sharpness", 0, 100, 1],
-      ["blur", "Blur", 0, 12, 0.5],
+      ["fade", 0, 100, 1],
+      ["grain", 0, 100, 1],
+      ["vignette", 0, 100, 1],
+      ["sharpness", 0, 100, 1],
+      ["blur", 0, 12, 0.5],
     ],
   },
 ] as const;
 
 function Adjustment({
   label,
+  resetLabel,
   value,
   min,
   max,
@@ -50,6 +55,7 @@ function Adjustment({
   onChange,
 }: {
   label: string;
+  resetLabel: string;
   value: number;
   min: number;
   max: number;
@@ -102,7 +108,7 @@ function Adjustment({
         variant="ghost"
         size="icon"
         className="adjustment-reset"
-        aria-label={`Reset ${label.toLowerCase()}`}
+        aria-label={resetLabel}
         disabled={value === reset}
         onClick={() => onChange(reset)}
       >
@@ -119,13 +125,16 @@ export default function PhotoAdjustments({
   values: ManualAdjustments;
   onChange: (key: keyof ManualAdjustments, value: number) => void;
 }) {
+  const { language } = useLanguage();
+  const copy = photoToolsCopy[language];
   return groups.map(({ label, sliders }) => (
     <fieldset className="adjustment-group" key={label}>
-      <legend>{label}</legend>
-      {sliders.map(([key, name, min, max, step]) => (
+      <legend>{copy[label]}</legend>
+      {sliders.map(([key, min, max, step]) => (
         <Adjustment
           key={key}
-          label={name}
+          label={copy[key]}
+          resetLabel={message(copy.reset, { adjustment: language === "en" ? copy[key].toLowerCase() : copy[key] })}
           min={min}
           max={max}
           step={step}

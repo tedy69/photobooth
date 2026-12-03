@@ -95,7 +95,7 @@ export const es: Translations = {
 
   // Privacy Page
   privacyPolicy: 'Política de Privacidad',
-  privacyLastUpdated: 'Última actualización: 13 de junio, 2025',
+  privacyLastUpdated: 'Última actualización {date}',
   privacyIntro:
     'Esta Política de Privacidad describe cómo Cabina de Fotos ("nosotros", "nuestro", o "nos") recopila, usa y protege tu información cuando usas nuestra aplicación web de cabina de fotos.',
   privacyInfoCollection: 'Información que Recopilamos',
@@ -122,7 +122,7 @@ export const es: Translations = {
 
   // Terms Page
   termsOfService: 'Términos de Servicio',
-  termsLastUpdated: 'Última actualización: 13 de junio, 2025',
+  termsLastUpdated: 'Última actualización {date}',
   termsIntro:
     '¡Bienvenido a Cabina de Fotos! Estos Términos de Servicio ("Términos") rigen tu uso de nuestra aplicación web de cabina de fotos.',
   termsAcceptance: 'Aceptación de Términos',

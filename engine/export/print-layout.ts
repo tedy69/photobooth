@@ -1,3 +1,5 @@
+import { exportRasterSize } from "./raster-size";
+
 export interface PrintSheetOptions {
   pageSize: "2x6" | "4x6" | "5x7" | "6x8" | "a5" | "a4";
   orientation: "portrait" | "landscape";
@@ -15,8 +17,8 @@ const PAGE_DIMENSIONS_IN: Record<
   "4x6": { w: 4, h: 6 },
   "5x7": { w: 5, h: 7 },
   "6x8": { w: 6, h: 8 },
-  a5: { w: 5.83, h: 8.27 },
-  a4: { w: 8.27, h: 11.69 },
+  a5: { w: 148 / 25.4, h: 210 / 25.4 },
+  a4: { w: 210 / 25.4, h: 297 / 25.4 },
 };
 
 export function getPrintPageInches(options: PrintSheetOptions) {
@@ -28,15 +30,19 @@ export function getPrintPageInches(options: PrintSheetOptions) {
 
 export function getPrintLayout(options: PrintSheetOptions, aspect: number) {
   const { widthIn, heightIn } = getPrintPageInches(options);
-  const bleedIn = options.bleedMm / 25.4;
-  const safeW = Math.max(0.5, widthIn - bleedIn * 2);
-  const safeH = Math.max(0.5, heightIn - bleedIn * 2);
-  const copies = Math.max(1, Math.min(4, options.copiesPerPage));
-  const cols = copies >= 2 && widthIn >= heightIn * 0.6 ? copies : 1;
-  const rows = Math.ceil(copies / cols);
-  const cellW = safeW / cols;
-  const cellH = safeH / rows;
-  const drawW = Math.min(cellW - 0.1, (cellH - 0.1) * aspect);
+  const bleedIn = Math.max(0, Math.min((Math.min(widthIn, heightIn) - 0.5) / 2, options.bleedMm / 25.4));
+  const safeW = widthIn - bleedIn * 2;
+  const safeH = heightIn - bleedIn * 2;
+  const copies = Math.max(1, Math.min(4, Math.floor(options.copiesPerPage)));
+  const padding = options.cropMarks ? 0.16 : copies === 1 ? 0 : 0.10;
+  const [best] = Array.from({ length: copies }, (_, index) => {
+    const cols = index + 1;
+    const cellW = safeW / cols;
+    const cellH = safeH / Math.ceil(copies / cols);
+    const drawW = Math.min(cellW - Math.min(padding, cellW / 2), (cellH - Math.min(padding, cellH / 2)) * aspect);
+    return { cols, cellW, cellH, drawW };
+  }).sort((a, b) => b.drawW - a.drawW);
+  const { cols, cellW, cellH, drawW } = best;
   const drawH = drawW / aspect;
   const placements = Array.from({ length: copies }, (_, i) => ({
     x: bleedIn + (i % cols) * cellW + (cellW - drawW) / 2,
@@ -44,5 +50,28 @@ export function getPrintLayout(options: PrintSheetOptions, aspect: number) {
     drawW,
     drawH,
   }));
-  return { widthIn, heightIn, placements };
+  const marks = options.cropMarks ? placements.flatMap(({ x, y, drawW, drawH }) => {
+    const right = x + drawW;
+    const bottom = y + drawH;
+    const leftEdge = Math.max(0, x - 0.08);
+    const topEdge = Math.max(0, y - 0.08);
+    const rightEdge = Math.min(widthIn, right + 0.08);
+    const bottomEdge = Math.min(heightIn, bottom + 0.08);
+    return [
+      [leftEdge, y, x, y], [x, topEdge, x, y],
+      [right, y, rightEdge, y], [right, topEdge, right, y],
+      [leftEdge, bottom, x, bottom], [x, bottom, x, bottomEdge],
+      [right, bottom, rightEdge, bottom], [right, bottom, right, bottomEdge],
+    ] as const;
+  }) : [];
+  return { widthIn, heightIn, placements, marks };
+}
+
+
+export function getPrintRaster(options: PrintSheetOptions, width: number, height: number) {
+  const layout = getPrintLayout(options, width / height);
+  const { drawW, drawH } = layout.placements[0];
+  const raster = exportRasterSize(width, height, options.targetPpi * drawW / width);
+  const ppi = Math.floor(Math.min(raster.width / drawW, raster.height / drawH) + 0.000001);
+  return { layout, raster, ppi };
 }

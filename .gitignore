@@ -33,4 +33,6 @@ yarn.lock
 /test-results/
 /playwright-report/
 /output/
+/public/local-vision/
+/public/local-codecs/
 .DS_Store

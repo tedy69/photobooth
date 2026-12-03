@@ -1,8 +1,9 @@
 # Photobooth 3.0 implementation status
 
-Updated 2 December 2026. [ROADMAP.md](ROADMAP.md) keeps the planned release
-sequence. [capability-audit.md](capability-audit.md) describes the published
-starting point.
+This report records the 2 December 2026 integration baseline.
+[P0_IMPLEMENTATION_STATUS.md](P0_IMPLEMENTATION_STATUS.md) tracks the subsequent
+core-product work. [ROADMAP.md](ROADMAP.md) keeps the planned release sequence.
+[capability-audit.md](capability-audit.md) describes the published starting point.
 
 ## Starting point
 
@@ -44,7 +45,7 @@ configuration was disabled. The changes below describe the 3.0 candidate.
 - [ ] Grid print controls still need bleed, orientation, and physical device checks.
 - [ ] Gallery collections, bulk selection, and cross-tab draft editing need more product work.
 - [ ] Standalone custom-template JSON transfer, template favorites and full localized SEO.
-- [ ] Real local subject segmentation. The existing portrait vignette applies a soft oval mask.
+- [ ] Real local subject segmentation was missing at this baseline. See the [P0 implementation record](P0_IMPLEMENTATION_STATUS.md) for the MediaPipe implementation.
 - [ ] Full Firefox, WebKit, iOS, and Android coverage. See the verification record for the executed smoke tests.
 
 ## P2 Motion and events

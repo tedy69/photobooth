@@ -11,6 +11,8 @@ import {
   buildCustomStudioTemplate,
 } from "@/engine/composition/templates";
 import type { StudioTemplate, TemplateCategory } from "@/types/studio";
+import { builderCopy, catalogCopy, templateDescription, templateName } from "@/lib/translations/catalog";
+import { photoCountLabel } from "@/lib/translations/public";
 
 export interface Template {
   id: string;
@@ -98,7 +100,10 @@ export default function TemplateSelector({
   setShowBuilder: (open: boolean) => void;
   onSaveCustomTemplate?: (template: StudioTemplate) => Promise<void>;
 }) {
-  const { t, copy } = useLanguage();
+  const { copy, language } = useLanguage();
+  const labels = catalogCopy[language];
+  const builder = builderCopy[language];
+  const format = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
   const [category, setCategory] = useState<"core" | "all" | TemplateCategory>(
     "core",
   );
@@ -107,7 +112,7 @@ export default function TemplateSelector({
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   // Custom builder state
-  const [customName, setCustomName] = useState("My Custom Strip");
+  const [customName, setCustomName] = useState(builder.customName);
   const [customWidth, setCustomWidth] = useState(1200);
   const [customHeight, setCustomHeight] = useState(1800);
   const [customCols, setCustomCols] = useState(2);
@@ -142,8 +147,9 @@ export default function TemplateSelector({
     if (q) {
       return allStudio.filter(
         (item) =>
+          templateName(item, language).toLocaleLowerCase(language).includes(q) ||
+          templateDescription(item, language).toLocaleLowerCase(language).includes(q) ||
           item.name.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q) ||
           item.tags.some((tag) => tag.toLowerCase().includes(q)),
       );
     }
@@ -156,7 +162,7 @@ export default function TemplateSelector({
     }
     if (category === "all") return allStudio;
     return allStudio.filter((item) => item.category === category);
-  }, [allStudio, category, search, selectedTemplate]);
+  }, [allStudio, category, search, selectedTemplate, language]);
 
   const coreIndexMap = new Map(templates.map((item, idx) => [item.id, idx]));
 
@@ -173,7 +179,7 @@ export default function TemplateSelector({
       customCount < 1 ||
       customCount > Math.min(16, customCols * customRows)
     ) {
-      setBuilderError("Check the canvas dimensions and slot count.");
+      setBuilderError(builder.invalid);
       return;
     }
     const built = buildCustomStudioTemplate(builderOptions);
@@ -185,9 +191,7 @@ export default function TemplateSelector({
       setCategory("custom");
       setShowBuilder(false);
     } catch {
-      setBuilderError(
-        "Could not save the template. Check the layout values and browser storage, then retry.",
-      );
+      setBuilderError(builder.failed);
     } finally {
       setSavingTemplate(false);
     }
@@ -196,18 +200,18 @@ export default function TemplateSelector({
   return (
     <div className="template-browser">
       <div className="template-filter-bar">
-        <input
+        <Input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search templates…"
-          aria-label="Search templates"
+          placeholder={labels.search}
+          aria-label={labels.search}
           className="template-search-input"
         />
         <div
           className="template-categories"
           role="group"
-          aria-label="Template categories"
+          aria-label={labels.categories}
         >
           {CATEGORIES.map((cat) => (
             <button
@@ -220,7 +224,7 @@ export default function TemplateSelector({
                 setCategory(cat.id);
               }}
             >
-              {cat.label}
+              {language === "en" ? cat.label : labels[cat.id]}
             </button>
           ))}
         </div>
@@ -230,7 +234,7 @@ export default function TemplateSelector({
         {visibleTemplates.map((studio) => {
           const coreIdx = coreIndexMap.get(studio.id);
           const displayName =
-            coreIdx !== undefined ? copy.layoutNames[coreIdx] : studio.name;
+            coreIdx !== undefined ? copy.layoutNames[coreIdx] : templateName(studio, language);
           const legacyEquivalent: Template = {
             id: studio.id,
             name: studio.name,
@@ -254,7 +258,7 @@ export default function TemplateSelector({
               aria-pressed={selectedTemplate === studio.id}
               disabled={disabled}
               onClick={() => onSelectTemplate(studio.id)}
-              title={studio.description}
+              title={templateDescription(studio, language)}
             >
               <LayoutMiniature
                 template={legacyEquivalent}
@@ -264,7 +268,7 @@ export default function TemplateSelector({
                 <strong>{displayName}</strong>
                 <small>
                   {studio.photoCount}{" "}
-                  {studio.photoCount === 1 ? t.photo : t.photos} ·{" "}
+                  {photoCountLabel(language, studio.photoCount)} ·{" "}
                   {studio.sizeLabel}
                 </small>
               </span>
@@ -280,7 +284,7 @@ export default function TemplateSelector({
 
       {visibleTemplates.length === 0 && (
         <p className="quiet-note" role="status">
-          No templates matched your search.
+          {labels.emptySearch}
         </p>
       )}
 
@@ -293,22 +297,22 @@ export default function TemplateSelector({
             aria-expanded={showBuilder}
             onClick={() => setShowBuilder(!showBuilder)}
           >
-            {showBuilder ? "Close custom builder" : "+ Custom template builder"}
+            {showBuilder ? builder.close : `+ ${builder.open}`}
           </button>
           {showBuilder && (
             <div className="custom-template-builder template-builder-redesign">
               {builderPreview && (
-                <div className="builder-proof" aria-label="Template preview">
+                <div className="builder-proof" aria-label={labels.preview}>
                   <StripPreview
                     template={toLegacyTemplate(builderPreview)}
                     studioTemplate={builderPreview}
                     photos={[]}
-                    caption="Template preview"
+                    caption={labels.preview}
                   />
                 </div>
               )}
               <label>
-                Name
+                {builder.name}
                 <Input
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
@@ -317,8 +321,8 @@ export default function TemplateSelector({
               </label>
               <div className="builder-row">
                 <label>
-                  Width (px)
-                  <input
+                  {builder.width} (px)
+                  <Input
                     type="number"
                     min={300}
                     max={3600}
@@ -327,8 +331,8 @@ export default function TemplateSelector({
                   />
                 </label>
                 <label>
-                  Height (px)
-                  <input
+                  {builder.height} (px)
+                  <Input
                     type="number"
                     min={300}
                     max={3600}
@@ -339,8 +343,8 @@ export default function TemplateSelector({
               </div>
               <div className="builder-row">
                 <label>
-                  Columns
-                  <input
+                  {builder.columns}
+                  <Input
                     type="number"
                     min={1}
                     max={6}
@@ -349,8 +353,8 @@ export default function TemplateSelector({
                   />
                 </label>
                 <label>
-                  Rows
-                  <input
+                  {builder.rows}
+                  <Input
                     type="number"
                     min={1}
                     max={8}
@@ -359,8 +363,8 @@ export default function TemplateSelector({
                   />
                 </label>
                 <label>
-                  Photos
-                  <input
+                  {builder.photos}
+                  <Input
                     type="number"
                     min={1}
                     max={Math.min(16, customCols * customRows)}
@@ -370,9 +374,9 @@ export default function TemplateSelector({
                 </label>
               </div>
               <label>
-                Corner Radius ({customRadius}px)
+                {builder.radius} ({format.format(customRadius)}px)
                 <Slider
-                  aria-label="Corner radius"
+                  aria-label={builder.radius}
                   min={0}
                   max={48}
                   value={[customRadius]}
@@ -380,9 +384,9 @@ export default function TemplateSelector({
                 />
               </label>
               <label>
-                Margin ({margin}%)
+                {builder.margin} ({format.format(margin)}%)
                 <Slider
-                  aria-label="Margin"
+                  aria-label={builder.margin}
                   min={0}
                   max={9}
                   step={0.5}
@@ -391,9 +395,9 @@ export default function TemplateSelector({
                 />
               </label>
               <label>
-                Gap ({gap}%)
+                {builder.gap} ({format.format(gap)}%)
                 <Slider
-                  aria-label="Gap"
+                  aria-label={builder.gap}
                   min={0}
                   max={6}
                   step={0.5}
@@ -408,7 +412,7 @@ export default function TemplateSelector({
                 disabled={savingTemplate || disabled}
                 onClick={() => void createCustom()}
               >
-                Create & Use Template
+                {builder.apply}
               </Button>
             </div>
           )}

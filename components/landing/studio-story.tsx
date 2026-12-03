@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Aperture, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BlurFade } from "@/components/ui/blur-fade";
+import { publicCopy } from "@/lib/translations/public";
+import { useLanguage } from "@/hooks/use-language";
 import {
   Accordion,
   AccordionContent,
@@ -13,13 +15,15 @@ import {
 } from "@/components/ui/accordion";
 
 const looks = [
-  { label: "Original", filter: "none" },
-  { label: "Film", filter: "sepia(.26) saturate(.78) contrast(1.12)" },
-  { label: "Mono", filter: "grayscale(1) contrast(1.12)" },
+  { label: "original", filter: "none" },
+  { label: "film", filter: "sepia(.26) saturate(.78) contrast(1.12)" },
+  { label: "mono", filter: "grayscale(1) contrast(1.12)" },
 ] as const;
 
 export default function StudioStory() {
   const [look, setLook] = useState<(typeof looks)[number]>(looks[0]);
+  const { language, copy: studio } = useLanguage();
+  const copy = publicCopy[language];
 
   return (
     <>
@@ -28,14 +32,12 @@ export default function StudioStory() {
         aria-labelledby="story-title"
       >
         <div className="story-controls">
-          <h2 id="story-title">Give it a different look.</h2>
-          <p>
-            Try a filter on this sample photo, then make a strip of your own.
-          </p>
+          <h2 id="story-title">{copy.storyTitle}</h2>
+          <p>{copy.storyIntro}</p>
           <div
             className="story-tabs"
             role="group"
-            aria-label="Sample photo filters"
+            aria-label={copy.storyFilters}
           >
             {looks.map((preset) => (
               <Button
@@ -45,13 +47,13 @@ export default function StudioStory() {
                 aria-pressed={look === preset}
                 onClick={() => setLook(preset)}
               >
-                {preset.label}
+                {copy[preset.label]}
               </Button>
             ))}
           </div>
           <Button asChild variant="outline" className="h-11">
             <Link href="/demo" prefetch={false}>
-              Try the photo demo
+              {copy.tryDemo}
             </Link>
           </Button>
         </div>
@@ -62,7 +64,7 @@ export default function StudioStory() {
               loading="lazy"
               width="600"
               height="600"
-              alt={`Sample portrait · ${look.label}`}
+              alt={`${copy.samplePortrait} · ${copy[look.label]}`}
               style={{ filter: look.filter }}
             />
           </BlurFade>
@@ -74,42 +76,28 @@ export default function StudioStory() {
       >
         <div className="privacy-note">
           <LockKeyhole aria-hidden="true" />
-          <h2>Your photos stay yours.</h2>
-          <p>
-            Camera frames, edits, and saved projects stay in this browser. You
-            can keep working offline once the studio is ready.
-          </p>
+          <h2>{copy.privacyTitle}</h2>
+          <p>{copy.privacyIntro}</p>
         </div>
         <div>
-          <h2 id="faq-title">Good to know</h2>
+          <h2 id="faq-title">{copy.faqTitle}</h2>
           <Accordion type="single" collapsible>
             <AccordionItem value="camera">
-              <AccordionTrigger>
-                Can I use it without a camera?
-              </AccordionTrigger>
-              <AccordionContent>
-                Yes. Upload photos from your device or open the demo to use the
-                bundled samples.
-              </AccordionContent>
+              <AccordionTrigger>{copy.faqCamera}</AccordionTrigger>
+              <AccordionContent>{copy.faqCameraAnswer}</AccordionContent>
             </AccordionItem>
             <AccordionItem value="print">
-              <AccordionTrigger>Can I print my photo strip?</AccordionTrigger>
-              <AccordionContent>
-                Choose Print in the export dialog. You can set the paper size,
-                copies, and crop marks.
-              </AccordionContent>
+              <AccordionTrigger>{copy.faqPrint}</AccordionTrigger>
+              <AccordionContent>{copy.faqPrintAnswer}</AccordionContent>
             </AccordionItem>
             <AccordionItem value="gallery">
-              <AccordionTrigger>Where do my projects live?</AccordionTrigger>
-              <AccordionContent>
-                Projects are stored in this browser. Download a backup before
-                clearing site data or moving to another device.
-              </AccordionContent>
+              <AccordionTrigger>{copy.faqGallery}</AccordionTrigger>
+              <AccordionContent>{copy.faqGalleryAnswer}</AccordionContent>
             </AccordionItem>
           </Accordion>
           <Button asChild className="mt-5 h-11">
             <Link href="/studio" prefetch={false}>
-              <Aperture aria-hidden="true" /> Photo studio
+              <Aperture aria-hidden="true" /> {studio.studio}
             </Link>
           </Button>
         </div>

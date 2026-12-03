@@ -31,6 +31,7 @@ export function useCamera() {
   const streamRef = useRef<MediaStream | null>(null);
   const generation = useRef(0);
   const readiness = useRef<AbortController | null>(null);
+  const removeVideoResize = useRef<(() => void) | null>(null);
   const capturing = useRef(false);
 
   const [status, setStatus] = useState<
@@ -77,6 +78,8 @@ export function useCamera() {
     generation.current += 1;
     readiness.current?.abort();
     readiness.current = null;
+    removeVideoResize.current?.();
+    removeVideoResize.current = null;
     const stream = streamRef.current;
     streamRef.current = null;
     stream?.getTracks().forEach((track) => {
@@ -144,27 +147,24 @@ export function useCamera() {
         if (!navigator.mediaDevices?.getUserMedia)
           throw new Error("Camera unavailable");
 
-        let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: buildConstraints(targetDeviceId || undefined),
-          });
-        } catch (firstErr) {
-          // Graceful fallback if preferred deviceId is no longer connected
-          if (
-            targetDeviceId &&
-            firstErr instanceof DOMException &&
-            ["NotFoundError", "OverconstrainedError"].includes(firstErr.name)
-          ) {
-            stream = await navigator.mediaDevices.getUserMedia({
-              audio: false,
-              video: buildConstraints(undefined),
-            });
-          } else {
-            throw firstErr;
+        let stream: MediaStream | undefined;
+        const candidates = [
+          ...(targetDeviceId ? [buildConstraints(targetDeviceId)] : []),
+          buildConstraints(),
+          { facingMode: { ideal: targetFacing } },
+        ];
+        for (const [index, constraints] of candidates.entries()) {
+          controller.signal.throwIfAborted();
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: constraints });
+            break;
+          } catch (error) {
+            const canRetry = error instanceof DOMException &&
+              ["NotFoundError", "OverconstrainedError"].includes(error.name);
+            if (!canRetry || index === candidates.length - 1) throw error;
           }
         }
+        if (!stream) throw new Error("Camera unavailable");
 
         if (id !== generation.current || !videoRef.current) {
           stopMediaStream(stream);
@@ -172,6 +172,9 @@ export function useCamera() {
         }
         streamRef.current = stream;
         const video = videoRef.current;
+        video.defaultMuted = true;
+        video.muted = true;
+        video.playsInline = true;
         video.srcObject = stream;
         const videoTrack = stream.getVideoTracks()[0];
 
@@ -214,13 +217,20 @@ export function useCamera() {
           }
         }
 
-        setNegotiatedResolution({
-          width: video.videoWidth || settings?.width || 0,
-          height: video.videoHeight || settings?.height || 0,
-          frameRate: settings?.frameRate
-            ? Math.round(settings.frameRate)
-            : undefined,
-        });
+        if (settings?.facingMode === "user" || settings?.facingMode === "environment") {
+          setFacingMode(settings.facingMode);
+        }
+        const updateVideoSize = () => {
+          if (streamRef.current !== stream) return;
+          setNegotiatedResolution({
+            width: video.videoWidth || settings?.width || 0,
+            height: video.videoHeight || settings?.height || 0,
+            frameRate: settings?.frameRate ? Math.round(settings.frameRate) : undefined,
+          });
+        };
+        updateVideoSize();
+        video.addEventListener("resize", updateVideoSize);
+        removeVideoResize.current = () => video.removeEventListener("resize", updateVideoSize);
         setCapabilities(extractTrackCapabilities(videoTrack));
         void refreshDevices();
         setStatus("ready");

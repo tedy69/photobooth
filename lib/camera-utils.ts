@@ -112,6 +112,10 @@ export function waitForVideoFrame(
       }
     };
     const timer = setTimeout(() => {
+      if (hasUsableFrame(video)) {
+        finish();
+        return;
+      }
       cleanup();
       reject(new Error("Video readiness timeout"));
     }, timeout);

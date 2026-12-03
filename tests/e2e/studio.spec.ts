@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { publicCopy } from "../../lib/translations/public";
+import { isStudioLocale } from "../../lib/translations/locale";
 const STUDIO = "/studio";
 const localeNames: Record<string, string> = {
   en: "English",
@@ -14,16 +16,24 @@ const localeNames: Record<string, string> = {
 };
 
 async function chooseLanguage(page: Page, locale: string) {
-  await page.getByRole("button", { name: "Language", exact: true }).click();
+  const current = await page.locator("html").getAttribute("lang");
+  const name = publicCopy[isStudioLocale(current) ? current : "en"].language;
+  await page.getByRole("button", { name, exact: true }).click();
   await page
     .getByRole("option", { name: localeNames[locale], exact: true })
     .click();
-  await expect(page.getByRole("dialog", { name: "Language" })).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("lang", locale);
+  if (isStudioLocale(locale)) {
+    await expect(page.getByRole("dialog", { name: publicCopy[locale].language })).toHaveCount(0);
+  }
+  await expect(page.getByRole("dialog", { name })).toHaveCount(0);
 }
 
 async function chooseTheme(page: Page, theme: "Light" | "Dark") {
-  await page.getByRole("button", { name: "Theme", exact: true }).click();
-  await page.getByRole("menuitem", { name: theme, exact: true }).click();
+  const current = await page.locator("html").getAttribute("lang");
+  const copy = publicCopy[isStudioLocale(current) ? current : "en"];
+  await page.getByRole("button", { name: copy.theme, exact: true }).click();
+  await page.getByRole("menuitem", { name: theme === "Light" ? copy.light : copy.dark, exact: true }).click();
 }
 
 async function editorTool(page: Page, name: string) {
@@ -100,12 +110,16 @@ async function galleryImageSource(page: Page) {
     .first()
     .getByRole("button", { name: "View", exact: true })
     .click();
-  const source = await page
-    .getByRole("dialog")
-    .locator("img")
-    .getAttribute("src");
-  if (!source) throw new Error("Missing gallery image");
-  return source;
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("img")).toBeVisible();
+  const pending = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download", exact: true }).click();
+  const download = await pending;
+  const path = await download.path();
+  if (!path) throw new Error("Missing gallery download");
+  const bytes = await readFile(path);
+  await download.delete();
+  return `data:image/png;base64,${bytes.toString("base64")}`;
 }
 async function noOverflow(page: Page) {
   await expect
@@ -422,7 +436,9 @@ test("capture cancellation, auto strip, individual retake, gallery view/download
 });
 test("synthetic camera capture has ready frames and stops on navigation", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", "Uses Chromium’s synthetic media device.");
   await page.addInitScript(() => {
     const original = navigator.mediaDevices.getUserMedia.bind(
       navigator.mediaDevices,
@@ -509,7 +525,7 @@ test("permission error and recovery never silently become sample mode", async ({
     .click();
   await expect(page.locator(".sample-label")).toHaveText("Sample photos");
 });
-test("both themes and all languages preserve composition across five widths", async ({
+test("both themes and all languages preserve composition across six widths", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -535,7 +551,7 @@ test("both themes and all languages preserve composition across five widths", as
     for (const lang of ["en", "es", "fr", "de", "ja", "zh", "id", "ko"]) {
       await chooseLanguage(page, lang);
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
-      for (const width of [320, 390, 768, 1024, 1440]) {
+      for (const width of [320, 390, 430, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await noOverflow(page);
         expect(
@@ -812,7 +828,7 @@ test("capture layout and supporting routes reflow in both themes and all languag
       if (dark) await chooseTheme(page, "Dark");
       for (const lang of ["en", "es", "fr", "de", "ja", "zh", "id", "ko"]) {
         await chooseLanguage(page, lang);
-        for (const width of [320, 390, 768, 1024, 1440]) {
+        for (const width of [320, 390, 430, 768, 1024, 1440]) {
           await page.setViewportSize({ width, height: 900 });
           await noOverflow(page);
         }
@@ -1265,11 +1281,19 @@ test("renders functional template routes and a sitemap of existing URLs", async 
     path: "output/desktop-templates.png",
     fullPage: true,
   });
+  await page.goto("/polaroid-maker");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await chooseLanguage(page, "de");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sofortbild-Rahmen erstellen");
+  await expect(page.getByRole("heading", { name: "Dieses Layout verwenden" })).toBeVisible();
+  await noOverflow(page);
 });
 
 test("records a camera GIF and opens it from the local gallery", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", "Uses Chromium’s synthetic media device.");
   await page.goto(STUDIO);
   await page
     .getByRole("button", { name: "Enable camera", exact: true })
@@ -1311,7 +1335,9 @@ test("records a camera GIF and opens it from the local gallery", async ({
 
 test("shows and applies camera controls advertised by the active track", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", "Extends Chromium’s synthetic media track.");
   await page.addInitScript(() => {
     const proto = MediaStreamTrack.prototype;
     const getCapabilities = proto.getCapabilities;
@@ -1370,7 +1396,9 @@ test("shows and applies camera controls advertised by the active track", async (
 
 test("records a silent clip in a format supported by the active browser", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", "Uses Chromium’s synthetic media device.");
   await page.goto(STUDIO);
   await page
     .getByRole("button", { name: "Enable camera", exact: true })

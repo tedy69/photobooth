@@ -12,6 +12,7 @@ import {
 } from "./database";
 import { dataUrlToBlob } from "./migration";
 import { parseCustomTemplate, parseEventProfile } from "@/lib/schemas";
+import { segmentationSources } from "@/engine/segmentation/photo-sources";
 import type {
   EventProfile,
   StudioDocument,
@@ -402,7 +403,7 @@ export async function cleanupOrphanedAssets(): Promise<number> {
         for (const photo of document.photos) {
           referenced.add(photo.assetId);
           addSource(photo.src);
-          addSource(photo.segmentation?.maskAssetId);
+          segmentationSources(photo.segmentation).forEach(addSource);
         }
         if (document.background.imageAssetId)
           referenced.add(document.background.imageAssetId);

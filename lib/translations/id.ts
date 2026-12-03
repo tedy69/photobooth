@@ -93,7 +93,7 @@ export const id: Translations = {
     'Ya. Seluruh pemrosesan kamera, filter, stiker, GIF, dan penyimpanan galeri dilakukan secara lokal di browser Anda tanpa unggahan ke server.',
 
   privacyPolicy: 'Kebijakan Privasi',
-  privacyLastUpdated: 'Terakhir diperbarui: 2 Desember 2026',
+  privacyLastUpdated: 'Terakhir diperbarui {date}',
   privacyIntro:
     'Kebijakan Privasi ini menjelaskan bagaimana Photo Booth memproses dan melindungi data saat Anda menggunakan studio foto berbasis browser kami.',
   privacyInfoCollection: 'Informasi yang Kami Kumpulkan',
@@ -119,7 +119,7 @@ export const id: Translations = {
     'Hubungi gmail@tedyfazrin.com atau halaman Pusat Bantuan jika ada pertanyaan privasi.',
 
   termsOfService: 'Ketentuan Layanan',
-  termsLastUpdated: 'Terakhir diperbarui: 2 Desember 2026',
+  termsLastUpdated: 'Terakhir diperbarui {date}',
   termsIntro:
     'Selamat datang di Photo Booth. Ketentuan Layanan ini mengatur penggunaan aplikasi studio foto web kami.',
   termsAcceptance: 'Persetujuan Ketentuan',

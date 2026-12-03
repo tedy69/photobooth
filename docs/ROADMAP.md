@@ -2,6 +2,9 @@
 
 This roadmap tracks the incremental evolution of Photobooth from v2.0.0 into a complete, privacy-first digital photography studio while preserving all existing production capabilities, standalone deployment, and the warm paper-and-contact-sheet identity in `DESIGN.md`.
 
+See the [P0 implementation and verification record](P0_IMPLEMENTATION_STATUS.md)
+for completed work, browser results, and remaining hardware checks.
+
 ## Release Sequence
 
 ### Release 2.1 — Foundation & Storage

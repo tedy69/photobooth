@@ -9,6 +9,7 @@ import {
 } from "./database";
 import { blobToDataUrl, dataUrlToBlob } from "./migration";
 import { migrateStudioDocument, parseCustomTemplate } from "@/lib/schemas";
+import { mapSegmentationSources, originalPhotoSource } from "@/engine/segmentation/photo-sources";
 import type {
   FilterPresetId,
   StudioDocument,
@@ -26,6 +27,7 @@ export interface WorkspaceSnapshot {
   sampleMode: boolean;
   editing: boolean;
   capturePreset?: FilterPresetId;
+  photoPresets?: (FilterPresetId | null)[];
 }
 
 export class WorkspaceAssets {
@@ -103,21 +105,14 @@ export class WorkspaceAssets {
       const photos = await Promise.all(
         doc.photos.map(async (photo) => {
           const src = await storeSource(photo.src);
-          const original = photo.segmentation?.maskAssetId;
-          const originalRef = original
-            ? await storeSource(original)
-            : undefined;
-          const assetRef = originalRef ?? src;
+          const assetRef = await storeSource(originalPhotoSource(photo));
           return {
             ...photo,
             assetId: assetRef.startsWith(ASSET_PREFIX)
               ? assetRef.slice(ASSET_PREFIX.length)
               : photo.assetId,
             src,
-            segmentation: photo.segmentation && {
-              ...photo.segmentation,
-              maskAssetId: originalRef,
-            },
+            segmentation: await mapSegmentationSources(photo.segmentation, storeSource),
           };
         }),
       );
@@ -159,12 +154,7 @@ export class WorkspaceAssets {
         doc.photos.map(async (photo) => ({
           ...photo,
           src: await readSource(photo.src),
-          segmentation: photo.segmentation && {
-            ...photo.segmentation,
-            maskAssetId: photo.segmentation.maskAssetId
-              ? await readSource(photo.segmentation.maskAssetId)
-              : undefined,
-          },
+          segmentation: await mapSegmentationSources(photo.segmentation, readSource),
         })),
       ),
     };
@@ -174,9 +164,7 @@ export class WorkspaceAssets {
             readSource(photo.src || ASSET_PREFIX + photo.assetId),
           ),
         )
-      : (document?.photos.map(
-          (photo) => photo.segmentation?.maskAssetId ?? photo.src,
-        ) ?? []);
+      : (document?.photos.map(originalPhotoSource) ?? []);
     return {
       templateId: draft.templateId,
       photos,
@@ -187,6 +175,7 @@ export class WorkspaceAssets {
       sampleMode: draft.sampleMode,
       editing: Boolean(draft.editing && document),
       capturePreset: draft.capturePreset,
+      photoPresets: draft.photoPresets,
     };
   }
 }
@@ -222,6 +211,7 @@ export async function persistWorkspace(
       sampleMode: snapshot.sampleMode,
       editing: snapshot.editing,
       capturePreset: snapshot.capturePreset,
+      photoPresets: snapshot.photoPresets,
       updatedAt: Date.now(),
     });
   });

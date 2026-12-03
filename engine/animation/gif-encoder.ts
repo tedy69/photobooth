@@ -1,5 +1,7 @@
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
-import { loadImageCached } from "@/engine/rendering/fabric-renderer";
+import { computeSlotCrop, getEditedPhotoSource } from "@/engine/rendering/fabric-renderer";
+import { readFilteredFrame, setFrameBlur } from "@/engine/filters/pipeline";
+import type { PhotoFilterConfig, PhotoSlot } from "@/types/studio";
 
 export type GifPlaybackMode = "loop" | "ping-pong" | "reverse";
 
@@ -161,6 +163,7 @@ export async function captureGifFramesFromVideo(params: {
   width: number;
   height: number;
   mirror: boolean;
+  filter?: PhotoFilterConfig;
   signal?: AbortSignal;
   onCaptureProgress?: (progress: number) => void;
 }): Promise<Uint8ClampedArray[]> {
@@ -178,6 +181,7 @@ export async function captureGifFramesFromVideo(params: {
     if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     ctx.save();
     ctx.clearRect(0, 0, width, height);
+    setFrameBlur(ctx, params.filter);
     if (mirror) {
       ctx.translate(width, 0);
       ctx.scale(-1, 1);
@@ -190,7 +194,7 @@ export async function captureGifFramesFromVideo(params: {
     const dh = vh * scale;
     ctx.drawImage(video, (width - dw) / 2, (height - dh) / 2, dw, dh);
     ctx.restore();
-    frames.push(ctx.getImageData(0, 0, width, height).data);
+    frames.push(readFilteredFrame(ctx, params.filter).data);
     params.onCaptureProgress?.((i + 1) / totalFrames);
 
     if (i < totalFrames - 1) {
@@ -211,7 +215,7 @@ export async function captureGifFramesFromVideo(params: {
 }
 
 export async function createAnimatedGifFromPhotos(
-  photoSrcs: string[],
+  photos: PhotoSlot[],
   options: GifEncodeOptions,
 ): Promise<Blob> {
   const canvas = document.createElement("canvas");
@@ -221,26 +225,25 @@ export async function createAnimatedGifFromPhotos(
   if (!ctx) throw new Error("Canvas unavailable");
 
   const rawFrames: Uint8ClampedArray[] = [];
-  for (const src of photoSrcs) {
+  for (const photo of photos) {
     if (options.signal?.aborted) {
       throw new DOMException("Cancelled", "AbortError");
     }
-    const img = await loadImageCached(src, options.signal);
+    const img = await getEditedPhotoSource(photo, options.signal);
     ctx.fillStyle = "#fffef9";
     ctx.fillRect(0, 0, options.width, options.height);
-    const scale = Math.max(
-      options.width / (img.width || 1),
-      options.height / (img.height || 1),
+    const sourceWidth = img instanceof HTMLImageElement ? img.naturalWidth : img.width;
+    const sourceHeight = img instanceof HTMLImageElement ? img.naturalHeight : img.height;
+    const crop = computeSlotCrop(
+      sourceWidth, sourceHeight,
+      { id: photo.slotId, x: 0, y: 0, width: options.width, height: options.height },
+      photo.crop.zoom, photo.crop.offsetX, photo.crop.offsetY,
     );
-    const dw = img.width * scale;
-    const dh = img.height * scale;
-    ctx.drawImage(
-      img,
-      (options.width - dw) / 2,
-      (options.height - dh) / 2,
-      dw,
-      dh,
-    );
+    ctx.save();
+    ctx.translate(photo.transform.flipX ? options.width : 0, photo.transform.flipY ? options.height : 0);
+    ctx.scale(photo.transform.flipX ? -1 : 1, photo.transform.flipY ? -1 : 1);
+    ctx.drawImage(img, crop.cropX, crop.cropY, crop.width, crop.height, 0, 0, options.width, options.height);
+    ctx.restore();
     rawFrames.push(ctx.getImageData(0, 0, options.width, options.height).data);
   }
   return encodeRgbaFramesToGif(rawFrames, options);

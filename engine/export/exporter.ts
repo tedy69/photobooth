@@ -4,7 +4,7 @@ import { dataUrlToBlob } from "@/storage/migration";
 import type { StudioDocument, StudioTemplate } from "@/types/studio";
 import type { WorkspaceAssets } from "@/storage/workspace";
 
-import { getPrintLayout, type PrintSheetOptions } from "./print-layout";
+import { getPrintRaster, type PrintSheetOptions } from "./print-layout";
 export { getPrintPageInches, type PrintSheetOptions } from "./print-layout";
 
 /**
@@ -18,13 +18,14 @@ export async function exportPrintReadyPdf(
     customTemplates?: StudioTemplate[];
   },
 ): Promise<Blob> {
-  const [{ jsPDF }, { blob: imageBlob, width: imgW, height: imgH }] =
+  const { layout, raster } = getPrintRaster(printOptions, doc.dimensions.width, doc.dimensions.height);
+  const [{ jsPDF }, { blob: imageBlob }] =
     await Promise.all([
       import("jspdf"),
       exportStudioDocumentBlob(doc, {
         format: "png",
         quality: 0.98,
-        multiplier: printOptions.targetPpi >= 300 ? 1 : 0.75,
+        multiplier: raster.scale,
         signal: options?.signal,
         customTemplates: options?.customTemplates,
       }),
@@ -34,10 +35,7 @@ export async function exportPrintReadyPdf(
     throw new DOMException("Cancelled", "AbortError");
   }
 
-  const { widthIn, heightIn, placements } = getPrintLayout(
-    printOptions,
-    imgW / imgH,
-  );
+  const { widthIn, heightIn, placements, marks } = layout;
   const pdf = new jsPDF({
     orientation: printOptions.orientation,
     unit: "in",
@@ -54,21 +52,11 @@ export async function exportPrintReadyPdf(
 
   for (const { x, y, drawW, drawH } of placements) {
     pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
-
-    if (printOptions.cropMarks) {
-      pdf.setDrawColor(100);
-      pdf.setLineWidth(0.008);
-      const m = 0.08;
-      // Top-left & bottom-right crop tick marks
-      pdf.line(x - m, y, x, y);
-      pdf.line(x, y - m, x, y);
-      pdf.line(x + drawW, y, x + drawW + m, y);
-      pdf.line(x + drawW, y - m, x + drawW, y);
-      pdf.line(x - m, y + drawH, x, y + drawH);
-      pdf.line(x, y + drawH, x, y + drawH + m);
-      pdf.line(x + drawW, y + drawH, x + drawW + m, y + drawH);
-      pdf.line(x + drawW, y + drawH, x + drawW, y + drawH + m);
-    }
+  }
+  if (marks.length) {
+    pdf.setDrawColor(100);
+    pdf.setLineWidth(0.008);
+    for (const mark of marks) pdf.line(...mark);
   }
 
   return pdf.output("blob");

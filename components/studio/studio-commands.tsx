@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Command as CommandIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/hooks/use-language";
+import { workspaceCopy } from "@/lib/translations/workspace";
 import {
   CommandDialog,
   CommandEmpty,
@@ -19,6 +21,8 @@ export default function StudioCommands({
 }: {
   actions: CommandAction[];
 }) {
+  const { language, copy } = useLanguage();
+  const labels = workspaceCopy[language];
   const [open, setOpen] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   useEffect(() => {
@@ -39,8 +43,8 @@ export default function StudioCommands({
         variant="ghost"
         size="icon"
         className="size-11"
-        aria-label="Commands"
-        title="Commands (Ctrl/⌘ K)"
+        aria-label={labels.commandTitle}
+        title={`${labels.commandTitle} (Ctrl/⌘ K)`}
         onClick={() => {
           setShortcuts(false);
           setOpen(true);
@@ -51,14 +55,16 @@ export default function StudioCommands({
       <CommandDialog
         open={open}
         onOpenChange={setOpen}
-        title={shortcuts ? "Keyboard shortcuts" : "Studio commands"}
+        title={shortcuts ? labels.keyboard : labels.commandTitle}
+        description={labels.commandHelp}
+        closeLabel={copy.close}
       >
         {!shortcuts ? (
           <>
-            <CommandInput placeholder="Search studio commands" />
+            <CommandInput placeholder={labels.commandSearch} />
             <CommandList>
-              <CommandEmpty>No commands found.</CommandEmpty>
-              <CommandGroup heading="Studio">
+              <CommandEmpty>{labels.commandEmpty}</CommandEmpty>
+              <CommandGroup heading={copy.studio}>
                 {actions.map(({ label, run, shortcut }) => (
                   <CommandItem
                     key={label}
@@ -76,17 +82,17 @@ export default function StudioCommands({
                   </CommandItem>
                 ))}
                 <CommandItem onSelect={() => setShortcuts(true)}>
-                  Keyboard shortcuts
+                  {labels.keyboard}
                 </CommandItem>
               </CommandGroup>
             </CommandList>
           </>
         ) : (
           <div className="p-5">
-            <h2 className="mb-3 font-semibold">Keyboard shortcuts</h2>
+            <h2 className="mb-3 font-semibold">{labels.keyboard}</h2>
             <dl className="grid gap-2">
               <div className="flex justify-between gap-3">
-                <dt>Open commands</dt>
+                <dt>{labels.openCommand}</dt>
                 <dd className="font-mono text-sm">Ctrl/⌘ K</dd>
               </div>
               {actions
@@ -98,7 +104,7 @@ export default function StudioCommands({
                   </div>
                 ))}
               <div className="flex justify-between gap-3">
-                <dt>Dismiss dialog or cancel capture</dt>
+                <dt>{labels.cancelCommand}</dt>
                 <dd className="font-mono text-sm">Esc</dd>
               </div>
             </dl>

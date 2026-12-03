@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +42,7 @@ export function AdaptiveDialog({
   className?: string;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
+  const { copy } = useLanguage();
   if (mobile)
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
@@ -56,7 +58,7 @@ export function AdaptiveDialog({
                 variant="ghost"
                 size="icon"
                 className="absolute top-2 right-3 size-11"
-                aria-label="Close"
+                aria-label={copy.close}
               >
                 <X aria-hidden="true" />
               </Button>
@@ -72,6 +74,7 @@ export function AdaptiveDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
+        closeLabel={copy.close}
         className={cn("max-h-[90dvh] overflow-y-auto sm:max-w-2xl", className)}
       >
         <DialogHeader>
