@@ -7,6 +7,7 @@ import {
   type TemplateGeometry,
 } from "@/types/studio";
 import { DEFAULT_MANUAL_ADJUSTMENTS } from "@/lib/schemas";
+import type { StudioLocale } from "@/lib/translations/locale";
 import { getStudioTemplate } from "./templates";
 import type { Composition, StickerPlacement } from "@/lib/composition";
 
@@ -60,6 +61,7 @@ export function createStudioDocument(params: {
   photos: Array<{ src: string; assetId?: string }>;
   sampleMode?: boolean;
   name?: string;
+  locale?: StudioLocale;
 }): StudioDocument {
   const now = Date.now();
   const { template } = params;
@@ -123,6 +125,8 @@ export function createStudioDocument(params: {
         text: theme.captionText ?? "Photo Booth",
         showDate: false,
         dateFormat: "short",
+        dateLocale: params.locale,
+        dateTimeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
         fontFamily: theme.captionFont ?? "Georgia",
         color: theme.captionColor ?? "#20231f",
         backgroundColor:

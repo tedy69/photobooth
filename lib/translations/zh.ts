@@ -82,7 +82,7 @@ export const zh: Translations = {
 
   // Privacy Page
   privacyPolicy: '隐私政策',
-  privacyLastUpdated: '最后更新：2025年6月13日',
+  privacyLastUpdated: '最后更新于 {date}',
   privacyIntro:
     '本隐私政策描述了拍照亭（"我们"、"我们的"或"我们"）在您使用我们的拍照亭Web应用程序时如何收集、使用和保护您的信息。',
   privacyInfoCollection: '我们收集的信息',
@@ -107,7 +107,7 @@ export const zh: Translations = {
 
   // Terms Page
   termsOfService: '服务条款',
-  termsLastUpdated: '最后更新：2025年6月13日',
+  termsLastUpdated: '最后更新于 {date}',
   termsIntro: '欢迎使用拍照亭！这些服务条款（"条款"）规定您对我们拍照亭Web应用程序的使用。',
   termsAcceptance: '条款的接受',
   termsAcceptanceText: '通过访问和使用此应用程序，您接受并同意受本协议条款和条件的约束。',

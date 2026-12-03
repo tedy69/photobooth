@@ -100,6 +100,7 @@ export function applyAdjustmentsToImageData(
   const maxDistSq = cx * cx + cy * cy || 1;
 
   for (let i = 0; i < len; i += 4) {
+    if (data[i + 3] === 0) continue;
     let r = data[i];
     let g = data[i + 1];
     let b = data[i + 2];
@@ -208,21 +209,34 @@ export function applyAdjustmentsToImageData(
     for (let y = 1; y < height - 1; y++) {
       for (let x = 1; x < width - 1; x++) {
         const idx = y * stride + x * 4;
+        if (copy[idx + 3] === 0) continue;
         for (let c = 0; c < 3; c++) {
           const center = copy[idx + c];
-          const avg =
-            (copy[idx - 4 + c] +
-              copy[idx + 4 + c] +
-              copy[idx - stride + c] +
-              copy[idx + stride + c]) *
-            0.25;
-          data[idx + c] = clampByte(center + (center - avg) * amount);
+          const contrast =
+            ((center - copy[idx - 4 + c]) * copy[idx - 1] +
+              (center - copy[idx + 4 + c]) * copy[idx + 7] +
+              (center - copy[idx - stride + c]) * copy[idx - stride + 3] +
+              (center - copy[idx + stride + c]) * copy[idx + stride + 3]) /
+            1020;
+          data[idx + c] = clampByte(center + contrast * amount);
         }
       }
     }
   }
 
   return imageData;
+}
+
+export function readFilteredFrame(ctx: CanvasRenderingContext2D, config?: PhotoFilterConfig) {
+  const image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  return config && !isNeutralFilterConfig(config)
+    ? applyAdjustmentsToImageData(image, { ...DEFAULT_MANUAL_ADJUSTMENTS, ...config.adjustments })
+    : image;
+}
+
+export function setFrameBlur(ctx: CanvasRenderingContext2D, config?: PhotoFilterConfig) {
+  const blur = (config?.adjustments.blur ?? 0) * Math.max(ctx.canvas.width, ctx.canvas.height) / 960;
+  if (blur > 0) ctx.filter = `blur(${blur}px)`;
 }
 
 export function renderFilteredImageToCanvas(
@@ -248,19 +262,12 @@ export function renderFilteredImageToCanvas(
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return canvas;
 
-  if (config.adjustments.blur > 0.1) {
-    ctx.filter = `blur(${config.adjustments.blur.toFixed(1)}px)`;
-  }
+  setFrameBlur(ctx, config);
   ctx.drawImage(source, 0, 0, width, height);
   ctx.filter = "none";
 
   if (!isNeutralFilterConfig(config)) {
-    const imgData = ctx.getImageData(0, 0, width, height);
-    applyAdjustmentsToImageData(
-      imgData,
-      { ...DEFAULT_MANUAL_ADJUSTMENTS, ...config.adjustments },
-    );
-    ctx.putImageData(imgData, 0, 0);
+    ctx.putImageData(readFilteredFrame(ctx, config), 0, 0);
   }
   return canvas;
 }

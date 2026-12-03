@@ -75,6 +75,7 @@ export interface StoredDraft {
   editorSources?: string[];
   editing?: boolean;
   capturePreset?: FilterPresetId;
+  photoPresets?: (FilterPresetId | null)[];
   sampleMode: boolean;
   updatedAt: number;
 }

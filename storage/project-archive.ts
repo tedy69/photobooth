@@ -1,6 +1,11 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped } from "fflate";
 import { ALL_STUDIO_TEMPLATES } from "@/engine/composition/templates";
 import {
+  mapSegmentationSources,
+  originalPhotoSource,
+  segmentationSources,
+} from "@/engine/segmentation/photo-sources";
+import {
   MAX_ARCHIVE_BYTES,
   MAX_ARCHIVE_ENTRIES,
   MAX_SINGLE_ENTRY_BYTES,
@@ -14,6 +19,7 @@ import {
   parseCustomTemplate,
 } from "@/lib/schemas";
 import { svgToDataUrl } from "@/lib/sanitize-svg";
+import { isHeifMime } from "@/lib/heif-format";
 import type { ProjectArchiveManifest, StudioTemplate } from "@/types/studio";
 import { dataUrlToBlob } from "./migration";
 import {
@@ -27,8 +33,12 @@ const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "image/avif": "avif",
+  "image/heic": "heic",
+  "image/heif": "heif",
+  "image/heic-sequence": "heic",
+  "image/heif-sequence": "heif",
 };
-const ASSET_FILE = /^assets\/[a-zA-Z0-9-]{1,80}\.(jpg|png|webp|avif)$/;
+const ASSET_FILE = /^assets\/[a-zA-Z0-9-]{1,80}\.(jpg|png|webp|avif|heic|heif)$/;
 
 function readArchive(bytes: Uint8Array): Unzipped {
   const names = new Set<string>();
@@ -62,9 +72,10 @@ function readArchive(bytes: Uint8Array): Unzipped {
   return entries;
 }
 
-function requireRaster(bytes: Uint8Array | undefined, mime: string): Blob {
+function requireRaster(bytes: Uint8Array | undefined, mime: string, original = false): Blob {
   if (
     !bytes ||
+    (!original && isHeifMime(mime)) ||
     !Object.hasOwn(EXTENSIONS, mime) ||
     !isAllowedImageMagicBytes(bytes, mime)
   ) {
@@ -116,6 +127,7 @@ export async function exportProjectArchive(
       byteLength: blob.size,
       originalPath,
       originalName: asset?.originalName,
+      originalMimeType: asset?.originalBlob?.type,
     });
     paths.set(source, path);
     return path;
@@ -123,10 +135,7 @@ export async function exportProjectArchive(
 
   for (const photo of document.photos) {
     photo.src = await addSource(photo.src);
-    if (photo.segmentation?.maskAssetId)
-      photo.segmentation.maskAssetId = await addSource(
-        photo.segmentation.maskAssetId,
-      );
+    photo.segmentation = await mapSegmentationSources(photo.segmentation, addSource);
   }
   // Preserve the order of source photos independently from edited versions.
   const sources: string[] = [];
@@ -237,12 +246,16 @@ export async function importProjectArchive(
     if (reference.originalPath) {
       if (!ASSET_FILE.test(reference.originalPath))
         throw new Error("Invalid original photo reference");
-      const mime = Object.keys(EXTENSIONS).find((key) =>
+      const mime = reference.originalMimeType ?? Object.keys(EXTENSIONS).find((key) =>
         reference.originalPath?.endsWith(`.${EXTENSIONS[key]}`),
       );
+      if (!mime || !Object.hasOwn(EXTENSIONS, mime) || !reference.originalPath.endsWith(`.${EXTENSIONS[mime]}`)) {
+        throw new Error("Unsupported original photo format");
+      }
       const originalBlob = requireRaster(
         entries[reference.originalPath],
-        mime ?? "",
+        mime,
+        true,
       );
       original = new File(
         [originalBlob],
@@ -254,16 +267,10 @@ export async function importProjectArchive(
   }
   const referencedPhotos = Array.isArray(raw.sourcePhotos)
     ? raw.sourcePhotos
-    : document.photos.map(
-        (photo) => photo.segmentation?.maskAssetId ?? photo.src,
-      );
+    : document.photos.map(originalPhotoSource);
   const required = [
     ...referencedPhotos,
-    ...document.photos.flatMap((photo) =>
-      photo.segmentation?.maskAssetId
-        ? [photo.src, photo.segmentation.maskAssetId]
-        : [photo.src],
-    ),
+    ...document.photos.flatMap((photo) => [photo.src, ...segmentationSources(photo.segmentation)]),
   ];
   if (
     referencedPhotos.length !== template.photoCount ||
@@ -284,10 +291,7 @@ export async function importProjectArchive(
   };
   for (const photo of document.photos) {
     photo.src = restoreSource(photo.src);
-    if (photo.segmentation?.maskAssetId)
-      photo.segmentation.maskAssetId = restoreSource(
-        photo.segmentation.maskAssetId,
-      );
+    photo.segmentation = await mapSegmentationSources(photo.segmentation, restoreSource);
   }
   document.id = crypto.randomUUID();
   document.templateId = template.id;

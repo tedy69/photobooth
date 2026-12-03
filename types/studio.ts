@@ -1,3 +1,5 @@
+import type { StudioLocale } from "@/lib/translations/locale";
+
 /**
  * Canonical, framework-independent, versioned Photobooth Studio document model.
  * Fabric.js is treated strictly as a rendering/interaction engine for this state.
@@ -137,12 +139,15 @@ export interface CropConfig {
 
 export interface PhotoSegmentationConfig {
   enabled: boolean;
-  mode: "transparent" | "blur" | "solid" | "gradient";
+  mode: "transparent" | "blur" | "solid" | "gradient" | "image";
   color?: string;
   secondaryColor?: string;
   blurAmount?: number;
   feather?: number;
+  originalSrc?: string;
   maskAssetId?: string;
+  backgroundSrc?: string;
+  modelVersion?: string;
 }
 
 export interface PhotoSlot {
@@ -295,6 +300,8 @@ export interface BrandingConfig {
   text: string;
   showDate: boolean;
   dateFormat: "iso" | "short" | "long" | "dot";
+  dateLocale?: StudioLocale;
+  dateTimeZone?: string;
   customDate?: string;
   fontFamily: string;
   color: string;
@@ -374,5 +381,6 @@ export interface ProjectArchiveManifest {
     byteLength: number;
     originalPath?: string;
     originalName?: string;
+    originalMimeType?: string;
   }>;
 }

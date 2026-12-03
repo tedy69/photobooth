@@ -9,6 +9,8 @@ export default ts.config(
       "test-results/**",
       "playwright-report/**",
       "output/**",
+      "public/local-vision/**",
+      "public/local-codecs/**",
       "next-env.d.ts",
     ],
   },

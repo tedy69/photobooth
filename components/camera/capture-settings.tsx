@@ -12,6 +12,8 @@ import {
   type ResolutionPreset,
 } from "@/lib/camera-utils";
 import { getStudioActions } from "@/lib/studio-copy";
+import { workspaceCopy } from "@/lib/translations/workspace";
+import { OptionField } from "@/components/shared/option-field";
 
 interface CapturePreferences {
   autoInterval: number;
@@ -56,10 +58,12 @@ export default function CaptureSettings({
 }) {
   const { copy, language } = useLanguage();
   const actions = getStudioActions(language);
+  const labels = workspaceCopy[language];
+  const format = new Intl.NumberFormat(language);
   return (
     <AdaptiveDialog
       title={actions.captureSettings}
-      description="Adjust timing and the viewfinder for this session."
+      description={labels.captureSettingsHelp}
       open={open}
       onOpenChange={onOpenChange}
       trigger={
@@ -78,7 +82,7 @@ export default function CaptureSettings({
       <div className="camera-settings">
         {multiShot && (
           <label>
-            Seconds between photos
+            {labels.shotInterval}
             <Input
               type="number"
               min={1}
@@ -119,11 +123,11 @@ export default function CaptureSettings({
         </div>
         {cameraReady && (
           <>
-            <h3>Camera hardware</h3>
+            <h3>{labels.hardware}</h3>
             {camera.negotiatedResolution && (
               <p className="text-sm text-muted-foreground">
-                {camera.negotiatedResolution.width} ×{" "}
-                {camera.negotiatedResolution.height}
+                {format.format(camera.negotiatedResolution.width)} ×{" "}
+                {format.format(camera.negotiatedResolution.height)}
                 {camera.negotiatedResolution.frameRate
                   ? ` · ${camera.negotiatedResolution.frameRate} fps`
                   : ""}
@@ -131,61 +135,20 @@ export default function CaptureSettings({
             )}
             <div className="camera-device-options">
               {camera.devices.length > 1 && (
-                <label>
-                  {actions.cameraDevice}
-                  <select
-                    disabled={disabled}
-                    value={camera.activeDeviceId}
-                    onChange={(event) =>
-                      void camera.selectDevice(event.target.value, frameRate)
-                    }
-                  >
-                    {camera.devices.map(({ deviceId, label }) => (
-                      <option key={deviceId} value={deviceId}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <OptionField label={actions.cameraDevice} disabled={disabled} value={camera.activeDeviceId}
+                  change={(deviceId) => void camera.selectDevice(deviceId, frameRate)}
+                  options={camera.devices.filter(({ deviceId }) => deviceId).map(({ deviceId, label }) => [deviceId, label])} />
               )}
-              <label>
-                {actions.cameraResolution}
-                <select
-                  value={camera.resolutionPreset}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    void camera.startCamera({
-                      resolution: event.target.value as ResolutionPreset,
-                      frameRate,
-                    })
-                  }
-                >
-                  {Object.keys(RESOLUTION_CONSTRAINTS).map((value) => (
-                    <option key={value} value={value}>
-                      {value === "auto" ? "Automatic" : value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Preferred frame rate
-                <select
-                  disabled={disabled}
-                  value={frameRate ?? ""}
-                  onChange={(event) => {
-                    const next = Number(event.target.value) || undefined;
-                    setFrameRate(next);
-                    void camera.startCamera({ frameRate: next });
-                  }}
-                >
-                  <option value="">Automatic</option>
-                  {[24, 30, 60].map((rate) => (
-                    <option key={rate} value={rate}>
-                      {rate} fps
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <OptionField label={actions.cameraResolution} value={camera.resolutionPreset} disabled={disabled}
+                change={(resolution) => void camera.startCamera({ resolution: resolution as ResolutionPreset, frameRate })}
+                options={Object.keys(RESOLUTION_CONSTRAINTS).map((value) => [value, value === "auto" ? labels.automatic : value])} />
+              <OptionField label={labels.preferredFps} disabled={disabled} value={frameRate ? String(frameRate) : "auto"}
+                change={(value) => {
+                  const next = Number(value) || undefined;
+                  setFrameRate(next);
+                  void camera.startCamera({ frameRate: next });
+                }}
+                options={[["auto", labels.automatic], ...[24, 30, 60].map((rate) => [String(rate), `${format.format(rate)} fps`] as const)]} />
             </div>
             <CameraHardware
               capabilities={camera.capabilities}
@@ -203,7 +166,7 @@ export default function CaptureSettings({
                 onToggleFullscreen();
               }}
             >
-              Toggle fullscreen
+              {labels.fullscreen}
             </Button>
           )}
           {cameraReady && (
@@ -216,7 +179,7 @@ export default function CaptureSettings({
                   onRecord("gif");
                 }}
               >
-                Capture 2-second GIF
+                {labels.gifCapture}
               </Button>
               {videoSupported && (
                 <Button
@@ -227,7 +190,7 @@ export default function CaptureSettings({
                     onRecord("video");
                   }}
                 >
-                  Record 3-second clip
+                  {labels.videoCapture}
                 </Button>
               )}
             </>

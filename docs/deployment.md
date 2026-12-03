@@ -41,6 +41,14 @@ The production build packages `public/`, `/_next/static/`, and a generated
 identify its cache. An open studio prompts before activating a downloaded
 update. A release and its rollback must each use their own packaged assets.
 
+The P0 build stages its pinned photo-tool runtimes into `public/local-vision/v1`
+and `public/local-codecs/heif-v1` before packaging. The service worker caches
+these same-origin resources on first use. Check that the deployed candidate
+serves the model, Wasm, and HEIF runtime and passes local inference and import
+before activation. The P0 work adds optional document and asset metadata while
+retaining the IndexedDB schema version. Download a project backup before
+switching back to a release that predates HEIF or segmentation.
+
 Browser-local gallery migration runs when a visitor opens the studio. A valid
 legacy gallery moves to IndexedDB before the localStorage copy is removed.
 An earlier release that reads only localStorage cannot display IndexedDB rows.

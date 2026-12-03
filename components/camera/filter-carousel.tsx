@@ -3,7 +3,9 @@
 import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { FILTER_PRESETS } from "@/engine/filters/presets";
-import { filterConfigToCss } from "@/engine/filters/pipeline";
+import FilterThumbnail from "@/components/shared/filter-thumbnail";
+import { useLanguage } from "@/hooks/use-language";
+import { filterNames, photoToolsCopy } from "@/lib/translations/photo-tools";
 import type { FilterPresetId } from "@/types/studio";
 import { Button } from "@/components/ui/button";
 
@@ -18,6 +20,8 @@ export default function FilterCarousel({
   label: string;
   disabled: boolean;
 }) {
+  const { language } = useLanguage();
+  const copy = photoToolsCopy[language];
   const [viewport, carousel] = useEmblaCarousel({
     align: "start",
     dragFree: true,
@@ -31,7 +35,7 @@ export default function FilterCarousel({
             size="icon"
             variant="ghost"
             className="size-11"
-            aria-label="Previous filters"
+            aria-label={copy.previous}
             onClick={() => carousel?.scrollPrev()}
           >
             <ChevronLeft aria-hidden="true" />
@@ -40,7 +44,7 @@ export default function FilterCarousel({
             size="icon"
             variant="ghost"
             className="size-11"
-            aria-label="Next filters"
+            aria-label={copy.next}
             onClick={() => carousel?.scrollNext()}
           >
             <ChevronRight aria-hidden="true" />
@@ -58,20 +62,8 @@ export default function FilterCarousel({
               disabled={disabled}
               onClick={() => onChange(preset.id)}
             >
-              <img
-                src="/samples/04.jpg"
-                loading="lazy"
-                alt=""
-                width="56"
-                height="56"
-                style={{
-                  filter: filterConfigToCss({
-                    presetId: preset.id,
-                    adjustments: preset.adjustments,
-                  }),
-                }}
-              />
-              <span>{preset.name}</span>
+              <FilterThumbnail src="/samples/04.jpg" preset={preset} size={56} />
+              <span>{filterNames[language][preset.id]}</span>
             </button>
           ))}
         </div>

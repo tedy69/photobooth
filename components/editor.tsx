@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
   Ellipsis,
-  Eye,
   Maximize2,
   Minus,
   Plus,
@@ -15,7 +14,9 @@ import EditorWorkspace, {
   type EditorTool,
 } from "@/components/editor/editor-workspace";
 import SortableLayers from "@/components/editor/sortable-layers";
-import PhotoAdjustments from "@/components/editor/photo-adjustments";
+import PhotoToolsPanel from "@/components/editor/photo-tools-panel";
+import SegmentationPanel from "@/components/editor/segmentation-panel";
+import ColorPicker from "@/components/editor/color-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,6 +34,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
+import { getColorCopy } from "@/lib/translations/color";
+import { getSegmentationCopy } from "@/lib/translations/segmentation";
+import { exportCopy } from "@/lib/translations/export";
+import { message } from "@/lib/translations/locale";
+import { editorToolsCopy } from "@/lib/translations/editor-tools";
+import { workspaceCopy } from "@/lib/translations/workspace";
 import { useComposition } from "@/hooks/use-composition";
 import { backgrounds, frames } from "@/lib/backgrounds";
 import {
@@ -42,20 +49,18 @@ import {
   type StickerCategory,
 } from "@/lib/frames";
 import { FILTER_PRESETS, getFilterPreset } from "@/engine/filters/presets";
-import { filterConfigToCss } from "@/engine/filters/pipeline";
 import { DEFAULT_MANUAL_ADJUSTMENTS } from "@/lib/schemas";
 import { getStudioTemplate } from "@/engine/composition/templates";
 import { resolveTemplateGeometry } from "@/engine/composition/document";
-import { processImportedPhotoFile } from "@/lib/import-utils";
+import { PHOTO_IMPORT_ACCEPT, processImportedPhotoFile } from "@/lib/import-utils";
 import { encodeSvgDataUrl, sanitizeSvg } from "@/lib/sanitize-svg";
-import { processLocalBackgroundRemoval } from "@/engine/segmentation/background-removal";
+import { originalPhotoSource } from "@/engine/segmentation/photo-sources";
 import { listCustomStickers, saveCustomSticker } from "@/storage/repositories";
-import { dataUrlToBlob, blobToDataUrl } from "@/storage/migration";
+import { blobToDataUrl } from "@/storage/migration";
 import type {
   DrawingStroke,
   FontCategory,
   ManualAdjustments,
-  PhotoSegmentationConfig,
   StudioDocument,
   StudioLayer,
   StudioTemplate,
@@ -95,6 +100,27 @@ const FONT_CATEGORIES: Array<{
   },
 ];
 const NO_CUSTOM_TEMPLATES: StudioTemplate[] = [];
+const initialGradient = [{ color: "#f5f3ec", offset: 0 }, { color: "#dbeafe", offset: 1 }];
+
+function backdropColor(doc: StudioDocument, color: string): StudioDocument {
+  return { ...doc, background: { ...doc.background, mode: "solid", color } };
+}
+
+function gradientColor(doc: StudioDocument, index: number, color: string): StudioDocument {
+  const stops = doc.background.gradientStops ?? initialGradient;
+  return {
+    ...doc,
+    background: {
+      ...doc.background,
+      mode: "gradient",
+      gradientStops: stops.map((stop, position) => position === index ? { ...stop, color } : stop),
+    },
+  };
+}
+
+function frameColor(doc: StudioDocument, color: string): StudioDocument {
+  return { ...doc, settings: { ...doc.settings, frame: { ...doc.settings.frame, color } } };
+}
 
 export default function Editor({
   document: doc,
@@ -128,6 +154,11 @@ export default function Editor({
 }) {
   const { t, copy, language } = useLanguage();
   const actions = getStudioActions(language);
+  const colors = getColorCopy(language);
+  const backgroundLabels = getSegmentationCopy(language);
+  const labels = workspaceCopy[language];
+  const toolsCopy = editorToolsCopy[language];
+  const formatNumber = new Intl.NumberFormat(language);
   const [tool, setTool] = useState<EditorTool>("background");
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -143,13 +174,11 @@ export default function Editor({
   // Photo slot & filter editing
   const [targetSlot, setTargetSlot] = useState<"all" | number>("all");
   const [beforeAfter, setBeforeAfter] = useState(false);
-  const [segMode, setSegMode] =
-    useState<PhotoSegmentationConfig["mode"]>("transparent");
-  const [segColor, setSegColor] = useState("#f5f3ec");
-  const [segFeather, setSegFeather] = useState(8);
-  const [segStatus, setSegStatus] = useState<string | null>(null);
-  const segAbortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => segAbortRef.current?.abort(), []);
+  const [comparedPhotos, setComparedPhotos] = useState<string[]>([]);
+  const [colorPreview, setColorPreview] = useState<{
+    tool: EditorTool;
+    update: (document: StudioDocument) => StudioDocument;
+  } | null>(null);
 
   // Drawing tool state
   const [drawActive, setDrawActive] = useState(false);
@@ -161,7 +190,7 @@ export default function Editor({
   const drawOverlayRef = useRef<HTMLCanvasElement>(null);
 
   // Typography quick state
-  const [newTextValue, setNewTextValue] = useState("Memories");
+  const [newTextValue, setNewTextValue] = useState(labels.textDefault);
   const [newTextCategory, setNewTextCategory] =
     useState<FontCategory>("editorial-serif");
 
@@ -236,20 +265,28 @@ export default function Editor({
     doc.settings.frame.gapScale,
   );
 
-  // If beforeAfter preview is active, render original unadjusted photos temporarily
   const effectiveDoc = useMemo<StudioDocument>(() => {
-    if (!beforeAfter) return doc;
+    const visible = colorPreview?.tool === tool ? colorPreview.update(doc) : doc;
+    const compareBackground = tool === "background" && comparedPhotos.length > 0;
+    if (!beforeAfter && !compareBackground) return visible;
     return {
-      ...doc,
-      photos: doc.photos.map((p) => ({
+      ...visible,
+      photos: visible.photos.map((p) => ({
         ...p,
-        filters: {
+        src: compareBackground && comparedPhotos.includes(p.id) ? originalPhotoSource(p) : p.src,
+        filters: beforeAfter ? {
           presetId: "original",
           adjustments: { ...DEFAULT_MANUAL_ADJUSTMENTS },
-        },
+        } : p.filters,
       })),
     };
-  }, [beforeAfter, doc]);
+  }, [beforeAfter, colorPreview, comparedPhotos, doc, tool]);
+
+  const previewColor = (
+    value: string | null,
+    update: (document: StudioDocument, color: string) => StudioDocument,
+  ) =>
+    setColorPreview(value === null ? null : { tool, update: (document) => update(document, value) });
 
   const handleLayersChange = useCallback(
     (nextLayers: StudioLayer[]) => {
@@ -297,8 +334,6 @@ export default function Editor({
   );
 
   const selectedLayer = doc.layers.find((l) => l.id === selectedId) ?? null;
-  const activeSlotIndex = targetSlot === "all" ? 0 : targetSlot;
-  const activePhotoSlot = doc.photos[activeSlotIndex];
 
   const updateSelectedLayer = (
     updater: (layer: StudioLayer) => StudioLayer,
@@ -495,66 +530,6 @@ export default function Editor({
     }
   };
 
-  const runBackgroundRemoval = async () => {
-    if (!activePhotoSlot) return;
-    segAbortRef.current?.abort();
-    const controller = new AbortController();
-    segAbortRef.current = controller;
-    setSegStatus("Processing locally…");
-    try {
-      const result = await processLocalBackgroundRemoval({
-        src: activePhotoSlot.segmentation?.maskAssetId ?? activePhotoSlot.src,
-        config: {
-          enabled: true,
-          mode: segMode,
-          color: segColor,
-          secondaryColor: "#dbeafe",
-          blurAmount: 16,
-          feather: segFeather,
-        },
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      onChange((prev) => ({
-        ...prev,
-        photos: prev.photos.map((slot, idx) =>
-          idx === activeSlotIndex
-            ? {
-                ...slot,
-                src: result.dataUrl,
-                segmentation: {
-                  enabled: true,
-                  mode: segMode,
-                  color: segColor,
-                  feather: segFeather,
-                  maskAssetId: slot.segmentation?.maskAssetId ?? slot.src,
-                },
-              }
-            : slot,
-        ),
-      }));
-      setSegStatus("Applied a soft oval mask centered on the photo.");
-    } catch (err) {
-      if (!(err instanceof DOMException && err.name === "AbortError")) {
-        setSegStatus("Could not apply the portrait mask.");
-      }
-    }
-  };
-
-  const restoreOriginalBackground = () => {
-    if (!activePhotoSlot?.segmentation?.maskAssetId) return;
-    const originalSrc = activePhotoSlot.segmentation.maskAssetId;
-    onChange((prev) => ({
-      ...prev,
-      photos: prev.photos.map((slot, idx) =>
-        idx === activeSlotIndex
-          ? { ...slot, src: originalSrc, segmentation: undefined }
-          : slot,
-      ),
-    }));
-    setSegStatus(null);
-  };
-
   const addTextLayer = () => {
     const cat =
       FONT_CATEGORIES.find((c) => c.id === newTextCategory) ??
@@ -735,15 +710,18 @@ export default function Editor({
     );
   };
 
-  // Helper to ensure unused import warning never triggers on dataUrlToBlob
-  void dataUrlToBlob;
-
   const inspector = (
     <aside className="editor-tools">
       <details open={tool === "background"} hidden={tool !== "background"}>
         <summary onClick={(event) => event.preventDefault()}>
           {copy.backgrounds}
         </summary>
+        <SegmentationPanel
+          photos={doc.photos}
+          onChange={onChange}
+          comparing={comparedPhotos.length > 0}
+          onCompare={setComparedPhotos}
+        />
         <div className="background-options">
           {backgrounds.map((background) => (
             <button
@@ -775,28 +753,31 @@ export default function Editor({
           ))}
         </div>
         <div className="subtool-group">
-          <label className="inline-control">
-            Custom solid color
-            <input
-              type="color"
-              aria-label="Custom background color"
-              value={doc.background.color || "#ffffff"}
-              onChange={(e) =>
-                onChange(
-                  (prev) => ({
-                    ...prev,
-                    background: {
-                      ...prev.background,
-                      mode: "solid",
-                      color: e.target.value,
-                    },
-                  }),
-                  { mergeKey: "bg-color" },
-                )
-              }
+          <ColorPicker
+            label={language === "en" ? "Custom background color" : backgroundLabels.color}
+            value={doc.background.color || "#ffffff"}
+            opacity
+            onPreview={(value) => previewColor(value, backdropColor)}
+            onChange={(value) => onChange((previous) => backdropColor(previous, value))}
+          />
+          {doc.background.mode === "gradient" && (doc.background.gradientStops ?? initialGradient).map((stop, index) => (
+            <ColorPicker
+              key={index}
+              label={index === 0 ? backgroundLabels.color : backgroundLabels.endColor}
+              value={stop.color}
+              opacity
+              onPreview={(value) => previewColor(value, (previous, color) => gradientColor(previous, index, color))}
+              onChange={(value) => onChange((previous) => gradientColor(previous, index, value))}
             />
-          </label>
+          ))}
           <div className="action-row">
+            <Button type="button" variant="outline" aria-pressed={doc.background.mode === "gradient"}
+              onClick={() => onChange((previous) => ({
+                ...previous,
+                background: { ...previous.background, mode: "gradient", gradientStops: previous.background.gradientStops ?? initialGradient },
+              }))}>
+              {backgroundLabels.gradient}
+            </Button>
             <button
               type="button"
               aria-pressed={doc.background.mode === "blurred-photo"}
@@ -830,7 +811,7 @@ export default function Editor({
             Upload background image
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif"
+              accept={PHOTO_IMPORT_ACCEPT}
               onChange={(e) => void handleUploadBackground(e)}
             />
           </label>
@@ -871,9 +852,22 @@ export default function Editor({
             </button>
           ))}
         </div>
+        {doc.settings.frame.frameId !== "none" && (
+          <div className="subtool-group">
+            <ColorPicker
+              label={colors.frame}
+              value={doc.settings.frame.frameId === "gold" && doc.settings.frame.color === "#20231f"
+                ? "#b8860b" : doc.settings.frame.color}
+              resetValue={doc.settings.frame.frameId === "gold" ? "#b8860b" : "#20231f"}
+              opacity
+              onPreview={(value) => previewColor(value, frameColor)}
+              onChange={(value) => onChange((previous) => frameColor(previous, value))}
+            />
+          </div>
+        )}
       </details>
       <details open={tool === "layout"} hidden={tool !== "layout"}>
-        <summary onClick={(event) => event.preventDefault()}>Layout</summary>
+        <summary onClick={(event) => event.preventDefault()}>{labels.layout}</summary>
         <p className="quiet-note">
           {template.name} · {template.sizeLabel}
         </p>
@@ -991,7 +985,7 @@ export default function Editor({
             }
           >
             <SelectTrigger
-              aria-label="Sticker category"
+              aria-label={toolsCopy.stickerCategory}
               className="h-11 w-full"
             >
               <SelectValue />
@@ -1147,219 +1141,26 @@ export default function Editor({
         </section>
       )}
 
-      <details
-        open={tool === "photos" || tool === "filters"}
-        hidden={tool !== "photos" && tool !== "filters"}
-      >
-        <summary onClick={(event) => event.preventDefault()}>
-          {tool === "filters" ? "Filters" : "Adjust"}
-        </summary>
-        <div className="subtool-group">
-          <div className="grid gap-1.5 text-sm">
-            Target photo
-            <Select
-              value={String(targetSlot)}
-              onValueChange={(value) =>
-                setTargetSlot(value === "all" ? "all" : Number(value))
-              }
-            >
-              <SelectTrigger aria-label="Target photo" className="h-11 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="z-[80]">
-                <SelectItem value="all">Apply to all photos</SelectItem>
-                {doc.photos.map((photo, idx) => (
-                  <SelectItem key={photo.id} value={String(idx)}>
-                    Photo {idx + 1}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {tool === "filters" && (
-            <>
-              <div className="editor-filter-grid">
-                {FILTER_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={
-                      activePhotoSlot?.filters.presetId === preset.id
-                    }
-                    onClick={() => applyFilterPreset(preset.id)}
-                  >
-                    {activePhotoSlot && (
-                      <img
-                        src={activePhotoSlot.src}
-                        width="84"
-                        height="84"
-                        loading="lazy"
-                        alt=""
-                        style={{
-                          filter: filterConfigToCss({
-                            presetId: preset.id,
-                            adjustments: preset.adjustments,
-                          }),
-                        }}
-                      />
-                    )}
-                    <span>{preset.name}</span>
-                  </button>
-                ))}
-              </div>
-              <Button
-                variant="secondary"
-                className="h-11"
-                aria-pressed={beforeAfter}
-                onClick={() => setBeforeAfter(!beforeAfter)}
-              >
-                <Eye aria-hidden="true" />{" "}
-                {beforeAfter ? "Showing original" : "Before / After"}
-              </Button>
-            </>
-          )}
-
-          {activePhotoSlot && tool === "photos" && (
-            <div className="adjustments-list">
-              <PhotoAdjustments
-                values={activePhotoSlot.filters.adjustments}
-                onChange={updateManualAdjustment}
-              />
-
-              <label>
-                Zoom ({activePhotoSlot.crop.zoom.toFixed(1)}×)
-                <input
-                  type="range"
-                  min={1}
-                  max={3}
-                  step={0.1}
-                  value={activePhotoSlot.crop.zoom}
-                  onChange={(e) =>
-                    updatePhotoCrop({ zoom: Number(e.target.value) })
-                  }
-                />
-              </label>
-              <label>
-                Pan horizontal
-                <input
-                  type="range"
-                  min={-1}
-                  max={1}
-                  step={0.05}
-                  value={activePhotoSlot.crop.offsetX}
-                  onChange={(e) =>
-                    updatePhotoCrop({ offsetX: Number(e.target.value) })
-                  }
-                />
-              </label>
-              <label>
-                Pan vertical
-                <input
-                  type="range"
-                  min={-1}
-                  max={1}
-                  step={0.05}
-                  value={activePhotoSlot.crop.offsetY}
-                  onChange={(e) =>
-                    updatePhotoCrop({ offsetY: Number(e.target.value) })
-                  }
-                />
-              </label>
-              <div className="action-row">
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePhotoCrop({
-                      flipX: !activePhotoSlot.transform.flipX,
-                    })
-                  }
-                >
-                  Flip Horizontal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyFilterPreset("original")}
-                >
-                  Reset Filters
-                </button>
-              </div>
-
-              <div className="segmentation-box">
-                <strong>Portrait vignette</strong>
-                <p className="quiet-note">
-                  Apply a soft oval mask centered on the photo.
-                </p>
-                <label>
-                  Replacement
-                  <select
-                    value={segMode}
-                    onChange={(e) =>
-                      setSegMode(
-                        e.target.value as PhotoSegmentationConfig["mode"],
-                      )
-                    }
-                  >
-                    <option value="transparent">Transparent</option>
-                    <option value="blur">Blurred Background</option>
-                    <option value="solid">Solid Color</option>
-                    <option value="gradient">Soft Gradient</option>
-                  </select>
-                </label>
-                {segMode === "solid" && (
-                  <label className="inline-control">
-                    Background Color
-                    <input
-                      type="color"
-                      value={segColor}
-                      onChange={(e) => setSegColor(e.target.value)}
-                    />
-                  </label>
-                )}
-                <label>
-                  Edge feather ({segFeather})
-                  <input
-                    type="range"
-                    min={2}
-                    max={20}
-                    value={segFeather}
-                    onChange={(e) => setSegFeather(Number(e.target.value))}
-                  />
-                </label>
-                <div className="action-row">
-                  <button
-                    type="button"
-                    onClick={() => void runBackgroundRemoval()}
-                  >
-                    Apply portrait vignette
-                  </button>
-                  {activePhotoSlot.segmentation?.maskAssetId && (
-                    <button type="button" onClick={restoreOriginalBackground}>
-                      Restore Original
-                    </button>
-                  )}
-                </div>
-                {segStatus && <p className="quiet-note">{segStatus}</p>}
-              </div>
-            </div>
-          )}
-        </div>
-      </details>
+      {(tool === "photos" || tool === "filters") && (
+        <PhotoToolsPanel tool={tool} photos={doc.photos} target={targetSlot}
+          selectTarget={setTargetSlot} compare={beforeAfter} toggleCompare={() => setBeforeAfter(!beforeAfter)}
+          applyPreset={applyFilterPreset} adjust={updateManualAdjustment} crop={updatePhotoCrop} />
+      )}
 
       <details open={tool === "text"} hidden={tool !== "text"}>
-        <summary onClick={(event) => event.preventDefault()}>Text</summary>
+        <summary onClick={(event) => event.preventDefault()}>{labels.text}</summary>
         <div className="subtool-group">
           <label className="grid gap-1.5 text-sm">
-            Add text layer
+            {labels.insertText}
             <Input
               className="h-11"
               value={newTextValue}
               onChange={(e) => setNewTextValue(e.target.value)}
               maxLength={120}
-              placeholder="Enter custom text…"
+              placeholder={toolsCopy.customText}
             />
           </label>
-          <div className="editor-fonts" role="group" aria-label="Font style">
+          <div className="editor-fonts" role="group" aria-label={toolsCopy.fontStyle}>
             {FONT_CATEGORIES.map((font) => (
               <button
                 key={font.id}
@@ -1375,10 +1176,10 @@ export default function Editor({
             ))}
           </div>
           <Button className="h-11" onClick={addTextLayer}>
-            <Plus aria-hidden="true" /> Add Text to Strip
+            <Plus aria-hidden="true" /> {toolsCopy.addText}
           </Button>
           <details className="editor-advanced">
-            <summary>Footer settings</summary>
+            <summary>{toolsCopy.footer}</summary>
             <label className="checkbox-label">
               <input
                 type="checkbox"
@@ -1396,12 +1197,12 @@ export default function Editor({
                   }))
                 }
               />
-              Show footer caption
+              {toolsCopy.showCaption}
             </label>
             {doc.settings.branding.enabled && (
               <>
                 <label>
-                  Footer caption text
+                  {toolsCopy.caption}
                   <input
                     value={doc.settings.branding.text}
                     maxLength={80}
@@ -1439,11 +1240,11 @@ export default function Editor({
                       }))
                     }
                   />
-                  Include date stamp
+                  {toolsCopy.dateStamp}
                 </label>
                 {doc.settings.branding.showDate && (
                   <label>
-                    Date format
+                    {toolsCopy.dateFormat}
                     <select
                       value={doc.settings.branding.dateFormat}
                       onChange={(e) =>
@@ -1465,8 +1266,8 @@ export default function Editor({
                     >
                       <option value="dot">YYYY.MM.DD</option>
                       <option value="iso">YYYY-MM-DD</option>
-                      <option value="short">Short locale</option>
-                      <option value="long">Long locale</option>
+                      <option value="short">{toolsCopy.shortDate}</option>
+                      <option value="long">{toolsCopy.longDate}</option>
                     </select>
                   </label>
                 )}
@@ -1477,7 +1278,7 @@ export default function Editor({
           {selectedLayer?.type === "text" && (
             <div className="selected-text-controls">
               <label className="grid gap-1.5 text-sm">
-                Edit selected text
+                {toolsCopy.editText}
                 <Input
                   className="h-11"
                   value={selectedLayer.text}
@@ -1488,7 +1289,7 @@ export default function Editor({
                           ? {
                               ...l,
                               text: e.target.value,
-                              name: e.target.value || "Text",
+                              name: e.target.value || labels.text,
                             }
                           : l,
                       "text-edit",
@@ -1496,22 +1297,30 @@ export default function Editor({
                   }
                 />
               </label>
-              <label className="inline-control">
-                Text Color
-                <input
-                  type="color"
-                  value={selectedLayer.color}
-                  onChange={(e) =>
-                    updateSelectedLayer(
-                      (l) =>
-                        l.type === "text" ? { ...l, color: e.target.value } : l,
-                      "text-color",
-                    )
-                  }
-                />
-              </label>
+              <ColorPicker
+                label={colors.text}
+                value={selectedLayer.color}
+                resetValue="#20231f"
+                opacity
+                onPreview={(value) => previewColor(value, (previous, color) => ({
+                  ...previous,
+                  layers: previous.layers.map((layer) => layer.id === selectedLayer.id && layer.type === "text" ? { ...layer, color } : layer),
+                }))}
+                onChange={(color) => updateSelectedLayer((layer) => layer.type === "text" ? { ...layer, color } : layer)}
+              />
+              <ColorPicker
+                label={colors.textBackground}
+                value={selectedLayer.backgroundColor ?? "transparent"}
+                resetValue="transparent"
+                opacity
+                onPreview={(value) => previewColor(value, (previous, backgroundColor) => ({
+                  ...previous,
+                  layers: previous.layers.map((layer) => layer.id === selectedLayer.id && layer.type === "text" ? { ...layer, backgroundColor } : layer),
+                }))}
+                onChange={(backgroundColor) => updateSelectedLayer((layer) => layer.type === "text" ? { ...layer, backgroundColor } : layer)}
+              />
               <label>
-                Font Size ({selectedLayer.fontSize}px)
+                {toolsCopy.fontSize} ({formatNumber.format(selectedLayer.fontSize)}px)
                 <input
                   type="range"
                   min={12}
@@ -1544,7 +1353,7 @@ export default function Editor({
                     )
                   }
                 >
-                  Italic
+                  {toolsCopy.italic}
                 </button>
                 <button
                   type="button"
@@ -1555,7 +1364,7 @@ export default function Editor({
                     )
                   }
                 >
-                  Underline
+                  {toolsCopy.underline}
                 </button>
               </div>
             </div>
@@ -1565,7 +1374,7 @@ export default function Editor({
 
       <details open={tool === "draw"} hidden={tool !== "draw"}>
         <summary onClick={(event) => event.preventDefault()}>
-          Drawing & Handwriting
+          {toolsCopy.drawing}
         </summary>
         <div className="subtool-group">
           <button
@@ -1574,33 +1383,26 @@ export default function Editor({
             aria-pressed={drawActive}
             onClick={() => setDrawActive((v) => !v)}
           >
-            {drawActive ? "Finish Drawing" : "Draw on Strip"}
+            {drawActive ? toolsCopy.finishDrawing : toolsCopy.startDrawing}
           </button>
           <label>
-            Brush Tool
+            {toolsCopy.brush}
             <select
               value={drawTool}
               onChange={(e) =>
                 setDrawTool(e.target.value as DrawingStroke["tool"])
               }
             >
-              <option value="pen">Pen</option>
-              <option value="pencil">Pencil</option>
-              <option value="marker">Marker</option>
-              <option value="highlighter">Highlighter</option>
-              <option value="eraser">Eraser</option>
+              <option value="pen">{toolsCopy.pen}</option>
+              <option value="pencil">{toolsCopy.pencil}</option>
+              <option value="marker">{toolsCopy.marker}</option>
+              <option value="highlighter">{toolsCopy.highlighter}</option>
+              <option value="eraser">{toolsCopy.eraser}</option>
             </select>
           </label>
-          <label className="inline-control">
-            Ink Color
-            <input
-              type="color"
-              value={drawColor}
-              onChange={(e) => setDrawColor(e.target.value)}
-            />
-          </label>
+          <ColorPicker label={colors.ink} value={drawColor} resetValue="#20231f" onChange={setDrawColor} />
           <label>
-            Brush Size ({drawWidth}px)
+            {toolsCopy.brushSize} ({formatNumber.format(drawWidth)}px)
             <input
               type="range"
               min={2}
@@ -1610,7 +1412,7 @@ export default function Editor({
             />
           </label>
           <label>
-            Brush Opacity ({Math.round(drawOpacity * 100)}%)
+            {toolsCopy.brushOpacity} ({new Intl.NumberFormat(language, { style: "percent" }).format(drawOpacity)})
             <input
               type="range"
               min={15}
@@ -1629,7 +1431,7 @@ export default function Editor({
                 }))
               }
             >
-              Clear Drawings
+              {toolsCopy.clearDrawings}
             </button>
           )}
         </div>
@@ -1638,11 +1440,11 @@ export default function Editor({
       {(doc.layers.length > 0 || tool === "layers") && (
         <details open={tool === "layers"} hidden={tool !== "layers"}>
           <summary onClick={(event) => event.preventDefault()}>
-            Layers ({doc.layers.length})
+            {labels.layers} ({formatNumber.format(doc.layers.length)})
           </summary>
           {doc.layers.length === 0 && (
             <p className="quiet-note">
-              Add text, stickers, or a drawing to start layering.
+              {toolsCopy.emptyLayers}
             </p>
           )}
           <SortableLayers
@@ -1657,12 +1459,12 @@ export default function Editor({
                   className="layer-select-btn"
                   onClick={() => setSelectedId(layer.id)}
                 >
-                  {layer.name} ({layer.type})
+                  {layer.name} ({toolsCopy[`${layer.type}Layer`]})
                 </button>
                 <div className="layer-item-actions">
                   <button
                     type="button"
-                    aria-label={`Toggle visibility for ${layer.name}`}
+                    aria-label={message(toolsCopy.visibility, { name: layer.name })}
                     onClick={() =>
                       onChange((prev) => ({
                         ...prev,
@@ -1672,11 +1474,11 @@ export default function Editor({
                       }))
                     }
                   >
-                    {layer.visible ? "Hide" : "Show"}
+                    {layer.visible ? toolsCopy.hide : toolsCopy.show}
                   </button>
                   <button
                     type="button"
-                    aria-label={`Lock ${layer.name}`}
+                    aria-label={message(toolsCopy.lockLayer, { name: layer.name })}
                     onClick={() =>
                       onChange((prev) => ({
                         ...prev,
@@ -1686,25 +1488,25 @@ export default function Editor({
                       }))
                     }
                   >
-                    {layer.locked ? "Unlock" : "Lock"}
+                    {layer.locked ? toolsCopy.unlock : toolsCopy.lock}
                   </button>
                   <button
                     type="button"
-                    aria-label={`Move ${layer.name} up`}
+                    aria-label={message(toolsCopy.moveUp, { name: layer.name })}
                     onClick={() => moveLayerOrder(layer.id, 1)}
                   >
                     ↑
                   </button>
                   <button
                     type="button"
-                    aria-label={`Move ${layer.name} down`}
+                    aria-label={message(toolsCopy.moveDown, { name: layer.name })}
                     onClick={() => moveLayerOrder(layer.id, -1)}
                   >
                     ↓
                   </button>
                   <button
                     type="button"
-                    aria-label={`Duplicate ${layer.name}`}
+                    aria-label={message(toolsCopy.duplicate, { name: layer.name })}
                     onClick={() => {
                       const copyId = crypto.randomUUID();
                       onChange((prev) => ({
@@ -1722,11 +1524,11 @@ export default function Editor({
                       setSelectedId(copyId);
                     }}
                   >
-                    Dup
+                    <span aria-hidden="true">⧉</span>
                   </button>
                   <button
                     type="button"
-                    aria-label={`Delete ${layer.name}`}
+                    aria-label={message(toolsCopy.delete, { name: layer.name })}
                     onClick={() => {
                       onChange((prev) => ({
                         ...prev,
@@ -1750,10 +1552,10 @@ export default function Editor({
       <div
         className="editor-command-bar"
         role="group"
-        aria-label="Editor actions"
+        aria-label={labels.editorActions}
       >
         <Input
-          aria-label="Project name"
+          aria-label={labels.projectName}
           className="editor-name h-11"
           value={doc.name}
           maxLength={120}
@@ -1775,7 +1577,7 @@ export default function Editor({
             className="size-11"
             disabled={!canUndo}
             onClick={onUndo}
-            title="Undo (Ctrl/Cmd + Z)"
+            title={`${actions.undo} (Ctrl/Cmd + Z)`}
             aria-label={actions.undo}
           >
             <Undo2 aria-hidden="true" />
@@ -1786,7 +1588,7 @@ export default function Editor({
             className="size-11"
             disabled={!canRedo}
             onClick={onRedo}
-            title="Redo (Ctrl/Cmd + Shift + Z)"
+            title={`${actions.redo} (Ctrl/Cmd + Shift + Z)`}
             aria-label={actions.redo}
           >
             <Redo2 aria-hidden="true" />
@@ -1808,7 +1610,7 @@ export default function Editor({
           {onExport && (
             <Button className="h-11" aria-haspopup="dialog" onClick={onExport}>
               <Download aria-hidden="true" />
-              Export
+              {exportCopy[language].export}
             </Button>
           )}
           <DropdownMenu>
@@ -1817,7 +1619,7 @@ export default function Editor({
                 variant="ghost"
                 size="icon"
                 className="size-11"
-                aria-label="Session actions"
+                aria-label={labels.sessionActions}
               >
                 <Ellipsis aria-hidden="true" />
               </Button>
@@ -1860,7 +1662,7 @@ export default function Editor({
                   width={geometry.width}
                   height={geometry.height}
                   className="draw-overlay-canvas"
-                  aria-label="Freehand drawing surface"
+                  aria-label={toolsCopy.drawingSurface}
                   onPointerDown={onDrawPointerDown}
                   onPointerMove={onDrawPointerMove}
                   onPointerUp={onDrawPointerUp}
@@ -1886,7 +1688,7 @@ export default function Editor({
                 variant="ghost"
                 size="icon"
                 className="size-11"
-                aria-label="Zoom out"
+                aria-label={toolsCopy.zoomOut}
                 disabled={zoom <= 0.75}
                 onClick={() => setZoom(Math.max(0.75, zoom - 0.25))}
               >
@@ -1895,7 +1697,7 @@ export default function Editor({
               <Button
                 variant="ghost"
                 className="h-11"
-                aria-label="Fit canvas"
+                aria-label={toolsCopy.fit}
                 onClick={() => setZoom(1)}
               >
                 {Math.round(zoom * 100)}%
@@ -1904,7 +1706,7 @@ export default function Editor({
                 variant="ghost"
                 size="icon"
                 className="size-11"
-                aria-label="Zoom in"
+                aria-label={toolsCopy.zoomIn}
                 disabled={zoom >= 2}
                 onClick={() => setZoom(Math.min(2, zoom + 0.25))}
               >
@@ -1914,7 +1716,7 @@ export default function Editor({
                 variant="ghost"
                 size="icon"
                 className="size-11"
-                aria-label="Toggle fullscreen canvas"
+                aria-label={toolsCopy.fullscreen}
                 onClick={() => {
                   const result = window.document.fullscreenElement
                     ? window.document.exitFullscreen()

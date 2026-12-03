@@ -7,6 +7,7 @@ import TemplateSelector from "@/components/template-selector";
 import { useLanguage } from "@/hooks/use-language";
 import { templates } from "@/lib/templates";
 import type { StudioTemplate } from "@/types/studio";
+import { builderCopy, templateName } from "@/lib/translations/catalog";
 
 export default function LayoutPicker({
   open,
@@ -29,23 +30,24 @@ export default function LayoutPicker({
   onSelect: (id: string) => void;
   onSave?: (template: StudioTemplate) => Promise<void>;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const label = t.chooseLayout.replace(":", "");
+  const name = templateName(current, language);
   return (
     <AdaptiveDialog
       title={label}
-      description="Choose a strip, instant print, or collage for this session."
+      description={builderCopy[language].choose}
       open={open}
       onOpenChange={setOpen}
       trigger={
         <Button
           variant="ghost"
           className="viewfinder-action h-11 rounded-full"
-          aria-label={`${label}: ${current.name}`}
+          aria-label={`${label}: ${name}`}
           disabled={busy}
         >
           <LayoutTemplate aria-hidden="true" />
-          <span className="capture-layout-name">{current.name}</span>
+          <span className="capture-layout-name">{name}</span>
         </Button>
       }
     >

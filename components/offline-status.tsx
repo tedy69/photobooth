@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/hooks/use-language";
+import { workspaceCopy } from "@/lib/translations/workspace";
 
 export default function OfflineStatus() {
+  const { language } = useLanguage();
+  const copy = workspaceCopy[language];
   const [online, setOnline] = useState(true);
   const [update, setUpdate] = useState<ServiceWorker | null>(null);
 
@@ -61,12 +65,12 @@ export default function OfflineStatus() {
     <div className="feedback offline-status">
       {!online && (
         <p role="status">
-          Offline. You can keep editing and saving on this device.
+          {copy.offline}
         </p>
       )}
       {online && update && (
         <>
-          <p>Studio update available. Reload when you are ready.</p>
+          <p>{copy.update}</p>
           <Button
             type="button"
             variant="outline"
@@ -79,7 +83,7 @@ export default function OfflineStatus() {
               update.postMessage("activate-update");
             }}
           >
-            Reload studio
+            {copy.reload}
           </Button>
         </>
       )}

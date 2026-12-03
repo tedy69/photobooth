@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ShieldCheck } from "lucide-react";
+import { LandingHeadline, LandingPrivacyNote } from "@/components/landing/landing-copy";
 import HeroActions from "@/components/landing/hero-actions";
 import PrintScene from "@/components/landing/print-scene";
 import StudioStory from "@/components/landing/studio-story";
@@ -28,16 +28,9 @@ export default function Home() {
     <div className="landing">
       <section className="landing-hero" aria-labelledby="landing-title">
         <div className="hero-copy">
-          <h1 id="landing-title">
-            Good times.
-            <br />
-            <span>Great photos.</span>
-          </h1>
-          <p>Take photos together, make a strip, and send everyone a copy.</p>
+          <LandingHeadline />
           <HeroActions />
-          <p className="hero-privacy">
-            <ShieldCheck aria-hidden="true" /> Your photos stay in your browser.
-          </p>
+          <LandingPrivacyNote />
         </div>
         <PrintScene />
       </section>

@@ -28,6 +28,9 @@ import {
 } from "@/components/ui/resizable";
 import { AdaptiveDialog } from "@/components/shared/adaptive-dialog";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useLanguage } from "@/hooks/use-language";
+import { editorToolsCopy } from "@/lib/translations/editor-tools";
+import { workspaceCopy } from "@/lib/translations/workspace";
 
 export type EditorTool =
   | "layout"
@@ -41,24 +44,17 @@ export type EditorTool =
   | "layers";
 const tools: Array<{
   id: EditorTool;
-  label: string;
   icon: LucideIcon;
-  accessibleLabel?: string;
 }> = [
-  { id: "layout", label: "Layout", icon: LayoutTemplate },
-  { id: "filters", label: "Filters", icon: WandSparkles },
-  {
-    id: "photos",
-    label: "Adjust",
-    accessibleLabel: "Adjustments",
-    icon: SlidersHorizontal,
-  },
-  { id: "text", label: "Text", icon: Type },
-  { id: "stickers", label: "Stickers", icon: Sparkles },
-  { id: "background", label: "Background", icon: Image },
-  { id: "frame", label: "Frame", icon: Shapes },
-  { id: "draw", label: "Draw", icon: Brush },
-  { id: "layers", label: "Layers", icon: Layers },
+  { id: "layout", icon: LayoutTemplate },
+  { id: "filters", icon: WandSparkles },
+  { id: "photos", icon: SlidersHorizontal },
+  { id: "text", icon: Type },
+  { id: "stickers", icon: Sparkles },
+  { id: "background", icon: Image },
+  { id: "frame", icon: Shapes },
+  { id: "draw", icon: Brush },
+  { id: "layers", icon: Layers },
 ];
 
 export default function EditorWorkspace({
@@ -77,12 +73,22 @@ export default function EditorWorkspace({
   setInspectorOpen: (open: boolean) => void;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
+  const { language, copy } = useLanguage();
+  const labels = workspaceCopy[language];
+  const toolLabel = (id: EditorTool) => {
+    if (id === "background") return copy.backgrounds;
+    if (id === "frame") return copy.frames;
+    if (id === "photos") return labels.adjust;
+    return labels[id];
+  };
   const [inspectorVisible, setInspectorVisible] = useState(false);
   const showPanel = !mobile && inspectorVisible;
   const rail = (
     <TooltipProvider delayDuration={250}>
-      <div className="editor-tool-rail" role="group" aria-label="Editor tools">
-        {tools.map(({ id, label, icon: Icon, accessibleLabel }) => (
+      <div className="editor-tool-rail" role="group" aria-label={labels.editorTools}>
+        {tools.map(({ id, icon: Icon }) => {
+          const label = toolLabel(id);
+          return (
           <Tooltip key={id}>
             <TooltipTrigger asChild>
               <Button
@@ -92,7 +98,7 @@ export default function EditorWorkspace({
                     : "ghost"
                 }
                 className="editor-tool h-12"
-                aria-label={accessibleLabel ?? label}
+                aria-label={id === "photos" ? labels.adjustments : label}
                 aria-pressed={id === tool && (inspectorOpen || showPanel)}
                 onClick={() => {
                   setTool(id);
@@ -106,13 +112,14 @@ export default function EditorWorkspace({
             </TooltipTrigger>
             <TooltipContent side="top">{label}</TooltipContent>
           </Tooltip>
-        ))}
+          );
+        })}
         {showPanel && (
           <Button
             variant="ghost"
             size="icon"
             className="size-11"
-            aria-label="Hide inspector"
+            aria-label={labels.hideInspector}
             onClick={() => setInspectorVisible(false)}
           >
             <PanelTopClose aria-hidden="true" />
@@ -151,7 +158,7 @@ export default function EditorWorkspace({
             <ResizableHandle
               withHandle
               className="editor-divider"
-              aria-label="Resize editor inspector"
+              aria-label={labels.resizeInspector}
             />
             <ResizablePanel
               id="inspector"
@@ -168,10 +175,8 @@ export default function EditorWorkspace({
       {rail}
       {mobile && (
         <AdaptiveDialog
-          title={
-            tools.find((item) => item.id === tool)?.label ?? "Editor tools"
-          }
-          description="Adjust the current composition."
+          title={toolLabel(tool)}
+          description={editorToolsCopy[language].inspector}
           open={inspectorOpen}
           onOpenChange={setInspectorOpen}
         >

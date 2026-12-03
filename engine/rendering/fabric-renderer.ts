@@ -1,3 +1,5 @@
+import { exportRasterSize } from "@/engine/export/raster-size";
+import { formatBrandingText } from "./branding";
 import {
   Canvas,
   Circle,
@@ -23,7 +25,6 @@ import {
 } from "@/engine/filters/pipeline";
 import type {
   BackgroundConfig,
-  BrandingConfig,
   DrawingLayer,
   PhotoSlot,
   SlotGeometry,
@@ -256,38 +257,6 @@ function resolveBackgroundFill(
   });
 }
 
-export function formatBrandingText(branding: BrandingConfig): string {
-  if (!branding.enabled) return "";
-  const parts: string[] = [];
-  if (branding.text.trim()) parts.push(branding.text.trim());
-  if (branding.showDate) {
-    if (branding.customDate?.trim()) {
-      parts.push(branding.customDate.trim());
-    } else {
-      const now = new Date();
-      if (branding.dateFormat === "iso") {
-        parts.push(now.toISOString().slice(0, 10));
-      } else if (branding.dateFormat === "dot") {
-        const y = now.getFullYear();
-        const m = String(now.getMonth() + 1).padStart(2, "0");
-        const d = String(now.getDate()).padStart(2, "0");
-        parts.push(`${y}.${m}.${d}`);
-      } else if (branding.dateFormat === "long") {
-        parts.push(
-          now.toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          }),
-        );
-      } else {
-        parts.push(now.toLocaleDateString("en-US"));
-      }
-    }
-  }
-  return parts.join(" · ");
-}
-
 function getFilteredSource(
   image: HTMLImageElement,
   slot: PhotoSlot,
@@ -302,6 +271,11 @@ function getFilteredSource(
   const filtered = renderFilteredImageToCanvas(image, slot.filters);
   setLru(filteredCanvasCache, cacheKey, filtered, MAX_FILTER_CACHE);
   return filtered;
+}
+
+export async function getEditedPhotoSource(photo: PhotoSlot, signal?: AbortSignal) {
+  const image = await loadImageCached(photo.src, signal);
+  return getFilteredSource(image, photo);
 }
 
 function buildDrawingLayerObject(
@@ -738,7 +712,7 @@ export async function renderStudioDocument(
     if (doc.settings.frame.frameId !== "none" || doc.settings.frame.thickness > 0) {
       if (doc.settings.frame.frameId !== "none") {
         const strokeColor =
-          doc.settings.frame.frameId === "gold"
+          doc.settings.frame.frameId === "gold" && doc.settings.frame.color === "#20231f"
             ? "#b8860b"
             : doc.settings.frame.color || "#20231f";
         const borderObj = new Rect({
@@ -763,7 +737,7 @@ export async function renderStudioDocument(
   });
 
   // Configurable & removable branding / date footer
-  const brandingText = formatBrandingText(doc.settings.branding);
+  const brandingText = formatBrandingText(doc.settings.branding, doc.createdAt);
   if (doc.settings.branding.enabled && brandingText) {
     const caption = new FabricText(brandingText, {
       left: geometry.width / 2,
@@ -810,8 +784,7 @@ export async function exportStudioDocumentBlob(
   const format = options?.format ?? "png";
   const quality = options?.quality ?? 0.94;
   const { width, height } = doc.dimensions;
-  const maximum = Math.min(2, 4096 / Math.max(width, height), Math.sqrt(12_000_000 / (width * height)));
-  const multiplier = Math.min(maximum, Math.max(0.25, options?.multiplier ?? 1));
+  const multiplier = exportRasterSize(width, height, options?.multiplier ?? 1).scale;
 
   const element = document.createElement("canvas");
   const canvas = new StaticCanvas(element, { enableRetinaScaling: false });
@@ -824,8 +797,6 @@ export async function exportStudioDocumentBlob(
     if (options?.signal?.aborted) {
       throw new DOMException("Cancelled", "AbortError");
     }
-    const targetW = Math.round(canvas.getWidth() * multiplier);
-    const targetH = Math.round(canvas.getHeight() * multiplier);
     const renderedCanvas = canvas.toCanvasElement(multiplier);
     const mime =
       format === "jpeg"
@@ -838,7 +809,7 @@ export async function exportStudioDocumentBlob(
       renderedCanvas.toBlob(resolve, mime, quality),
     );
     if (!blob || blob.type !== mime) throw new Error("Requested export format is unavailable");
-    return { blob, width: targetW, height: targetH };
+    return { blob, width: renderedCanvas.width, height: renderedCanvas.height };
   } finally {
     await canvas.dispose();
   }

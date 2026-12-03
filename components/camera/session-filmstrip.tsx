@@ -15,12 +15,15 @@ import { useLanguage } from "@/hooks/use-language";
 import { getStudioActions } from "@/lib/studio-copy";
 import { Button } from "@/components/ui/button";
 import type { Session } from "@/lib/session";
+import { getFilterPreset } from "@/engine/filters/presets";
+import { filterConfigToCss } from "@/engine/filters/pipeline";
+import type { PhotoFilterConfig } from "@/types/studio";
 
 interface FilmstripProps {
   session: Session;
   count: number;
   busy: boolean;
-  filter: string;
+  filter: PhotoFilterConfig;
   reorder: (from: number, to: number) => void;
   retake: (index: number) => void;
   replace: (index: number) => void;
@@ -39,6 +42,9 @@ function FilmFrame({
   const reducedMotion = useReducedMotion();
   const actions = getStudioActions(language);
   const src = session.photos[index];
+  const capturedPreset = session.photoPresets[index];
+  const preset = capturedPreset ? getFilterPreset(capturedPreset) : undefined;
+  const thumbnailFilter = filterConfigToCss(preset ? { presetId: preset.id, adjustments: preset.adjustments } : filter);
   const id = useId();
   const { ref, handleRef, isDragging } = useSortable({
     id,
@@ -57,7 +63,7 @@ function FilmFrame({
           <m.img
             src={src}
             alt={`${copy.progress} ${label}`}
-            style={{ filter }}
+            style={{ filter: thumbnailFilter }}
             initial={reducedMotion ? false : { opacity: 0.55, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.2 }}

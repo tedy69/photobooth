@@ -1,0 +1,63 @@
+import type { StudioTemplate } from "@/types/studio";
+import { defineLocaleMessages, message, type StudioLocale } from "./locale";
+import { photoCountLabel } from "./public";
+
+export const catalogCopy = defineLocaleMessages([
+  "title", "intro", "search", "create", "categories", "featured", "all", "korean", "classic",
+  "film", "polaroid", "cute", "grid", "social", "events", "custom", "editorial", "utility", "core",
+  "emptyCustom", "emptySearch", "preview", "previewInfo", "use", "description",
+] as const, {
+  en: ["Find your layout.", "From four-cuts to collages. Pick a layout and make it yours.", "Search templates", "Create template", "Template categories", "Featured", "All", "Korean", "Classic", "Film", "Polaroid", "Cute", "Collage", "Social", "Occasions", "Custom", "Editorial", "Utility", "Quick", "Custom layouts you make in the studio will appear here.", "No templates match. Try a different name or category.", "Template preview", "View this layout with sample photos.", "Use this template", "{name} · {photos} · {size}"],
+  id: ["Temukan tata letak Anda.", "Pilih dan sesuaikan tata letak, dari strip empat foto sampai kolase.", "Cari templat", "Buat templat", "Kategori templat", "Pilihan", "Semua", "Korea", "Klasik", "Film", "Polaroid", "Lucu", "Kolase", "Media sosial", "Acara", "Kustom", "Editorial", "Praktis", "Cepat", "Tata letak yang Anda buat di studio akan muncul di sini.", "Tidak ada templat yang cocok. Coba nama atau kategori lain.", "Pratinjau templat", "Lihat tata letak ini dengan foto contoh.", "Pakai templat ini", "{name} · {photos} · {size}"],
+  ko: ["원하는 레이아웃을 찾아보세요.", "네 컷부터 콜라주까지. 레이아웃을 고르고 나만의 스타일로 꾸며 보세요.", "템플릿 검색", "템플릿 만들기", "템플릿 분류", "추천", "전체", "한국식", "클래식", "필름", "폴라로이드", "귀여운 스타일", "콜라주", "소셜", "기념일", "사용자 지정", "잡지풍", "실용", "빠른 선택", "스튜디오에서 만든 레이아웃이 여기에 표시됩니다.", "일치하는 템플릿이 없습니다. 다른 이름이나 분류를 선택하세요.", "템플릿 미리 보기", "예시 사진으로 이 레이아웃을 확인하세요.", "이 템플릿 사용", "{name} · {photos} · {size}"],
+  ja: ["好きなレイアウトを探そう。", "4カットからコラージュまで、好きなレイアウトを選んで自分らしく仕上げましょう。", "テンプレートを検索", "テンプレートを作成", "テンプレートのカテゴリ", "おすすめ", "すべて", "韓国風", "クラシック", "フィルム", "ポラロイド", "かわいい", "コラージュ", "SNS", "イベント", "カスタム", "雑誌風", "実用", "すぐに使える", "スタジオで作成したレイアウトがここに表示されます。", "一致するテンプレートがありません。別の名前やカテゴリをお試しください。", "テンプレートのプレビュー", "サンプル写真でこのレイアウトを確認できます。", "このテンプレートを使う", "{name} · {photos} · {size}"],
+  zh: ["找到喜欢的版式。", "从四格照片到拼贴，选择版式并做成自己的风格。", "搜索模板", "创建模板", "模板分类", "精选", "全部", "韩式", "经典", "胶片", "拍立得", "可爱", "拼贴", "社交媒体", "庆祝活动", "自定义", "杂志风", "实用", "快捷", "你在工作室创建的版式会显示在这里。", "没有匹配的模板。试试其他名称或分类。", "模板预览", "用示例照片查看此版式。", "使用此模板", "{name} · {photos} · {size}"],
+  fr: ["Trouvez votre format.", "Des bandes de quatre aux collages. Choisissez un format et personnalisez-le.", "Rechercher un modèle", "Créer un modèle", "Catégories de modèles", "Sélection", "Tous", "Coréen", "Classique", "Pellicule", "Polaroid", "Mignon", "Collage", "Réseaux sociaux", "Occasions", "Personnalisé", "Éditorial", "Pratique", "Rapide", "Les formats créés dans le studio apparaîtront ici.", "Aucun modèle ne correspond. Essayez un autre nom ou une autre catégorie.", "Aperçu du modèle", "Voyez ce format avec les photos d’exemple.", "Utiliser ce modèle", "{name} · {photos} · {size}"],
+  de: ["Finde dein Layout.", "Vom Viererstreifen bis zur Collage. Wähle eine Vorlage und gestalte sie nach deinem Geschmack.", "Vorlagen suchen", "Vorlage erstellen", "Vorlagenkategorien", "Empfohlen", "Alle", "Koreanisch", "Klassisch", "Film", "Polaroid", "Verspielt", "Collage", "Soziale Medien", "Anlässe", "Eigene Vorlagen", "Magazinstil", "Praktisch", "Schnellauswahl", "Deine eigenen Layouts aus dem Studio erscheinen hier.", "Keine Vorlage gefunden. Versuche es mit einem anderen Namen oder einer anderen Kategorie.", "Vorlagenvorschau", "Sieh dir das Layout mit Beispielfotos an.", "Diese Vorlage verwenden", "{name} · {photos} · {size}"],
+  es: ["Encuentra tu diseño.", "De las tiras de cuatro a los collages. Elige un diseño y hazlo tuyo.", "Buscar plantillas", "Crear plantilla", "Categorías de plantillas", "Destacadas", "Todas", "Coreano", "Clásico", "Película", "Polaroid", "Adorable", "Collage", "Redes sociales", "Ocasiones", "Personalizadas", "Editorial", "Práctico", "Rápido", "Los diseños que crees en el estudio aparecerán aquí.", "No hay plantillas que coincidan. Prueba otro nombre o categoría.", "Vista previa de la plantilla", "Mira este diseño con fotos de muestra.", "Usar esta plantilla", "{name} · {photos} · {size}"],
+});
+
+export const templateNames = defineLocaleMessages([
+  "4x1", "3x1", "2x3", "2x2", "1x1", "2x1-strip", "6x1-strip", "4x1-horizontal",
+  "korean-life4cut", "korean-2x2-cut", "korean-black-edition", "korean-couple-strip",
+  "polaroid-single", "polaroid-duo", "polaroid-quad", "grid-3x3", "grid-3x4", "social-ig-post",
+  "social-ig-story", "editorial-magazine", "editorial-contact-sheet", "editorial-film-negative",
+  "event-wedding", "event-birthday", "event-graduation", "utility-id-sheet",
+] as const, {
+  en: ["Classic Strip", "Triple Strip", "2x3 Grid", "Grid 4x4", "Single Photo", "Duo Vertical Strip", "Cinema Six Strip", "Horizontal 4-Cut", "Life Four-Cuts", "Seoul 2×2 Four-Cut", "Black Frame 4-Cut", "Couple 4-Cut", "Single Instant", "Duo Instant Sheet", "Instant Quad Collage", "3 × 3 Grid", "3 × 4 Archive Grid", "Instagram Portrait 4:5", "Story Strip 9:16", "Magazine Cover", "Darkroom Contact Sheet", "Film Negative Strip", "Wedding Keepsake", "Birthday Celebration", "Graduation Memory", "ID / Passport Format Sheet"],
+  id: ["Strip klasik", "Strip tiga foto", "Kisi 2 × 3", "Kisi persegi", "Satu foto", "Strip vertikal dua foto", "Strip sinema enam foto", "Empat foto horizontal", "Life Four-Cuts", "Empat foto Seoul 2 × 2", "Empat foto bingkai hitam", "Strip pasangan empat foto", "Foto instan tunggal", "Lembar dua foto instan", "Kolase empat foto instan", "Kisi 3 × 3", "Kisi arsip 3 × 4", "Potret Instagram 4:5", "Strip Story 9:16", "Sampul majalah", "Lembar kontak kamar gelap", "Strip negatif film", "Kenangan pernikahan", "Perayaan ulang tahun", "Kenangan kelulusan", "Format foto identitas atau paspor"],
+  ko: ["클래식 스트립", "세 컷 스트립", "2 × 3 그리드", "정사각형 그리드", "한 장 사진", "세로 두 컷", "시네마 여섯 컷", "가로 네 컷", "인생네컷", "서울 2 × 2 네 컷", "검은 테두리 네 컷", "커플 네 컷", "즉석 사진 한 장", "즉석 사진 두 장", "즉석 사진 네 장 콜라주", "3 × 3 그리드", "3 × 4 아카이브 그리드", "인스타그램 세로 4:5", "스토리 스트립 9:16", "잡지 표지", "암실 밀착 인화지", "필름 네거티브 스트립", "결혼 기념", "생일 축하", "졸업 기념", "증명사진 및 여권 사진 형식"],
+  ja: ["クラシックストリップ", "3カットストリップ", "2 × 3 グリッド", "正方形グリッド", "写真1枚", "縦型2カット", "シネマ6カット", "横型4カット", "Life Four-Cuts", "ソウル風2 × 2カット", "黒フレーム4カット", "カップル4カット", "インスタント写真1枚", "インスタント写真2枚", "インスタント写真4枚コラージュ", "3 × 3 グリッド", "3 × 4 アーカイブグリッド", "Instagram 縦長 4:5", "ストーリー用 9:16", "雑誌の表紙", "暗室のコンタクトシート", "ネガフィルム", "結婚式の記念", "誕生日のお祝い", "卒業の思い出", "証明写真・パスポート用形式"],
+  zh: ["经典照片条", "三格照片条", "2 × 3 网格", "正方形网格", "单张照片", "竖排双格照片条", "电影六格照片条", "横排四格", "Life Four-Cuts", "首尔 2 × 2 四格", "黑框四格", "情侣四格", "单张拍立得", "双张拍立得", "四张拍立得拼贴", "3 × 3 网格", "3 × 4 归档网格", "Instagram 竖版 4:5", "快拍照片条 9:16", "杂志封面", "暗房接触印样", "胶片负片照片条", "婚礼纪念", "生日庆祝", "毕业纪念", "证件照与护照照片版式"],
+  fr: ["Bande classique", "Bande de trois", "Grille 2 × 3", "Grille carrée", "Photo seule", "Bande verticale de deux", "Bande cinéma de six", "Quatre vues horizontales", "Life Four-Cuts", "Quatre vues Séoul 2 × 2", "Quatre vues à cadre noir", "Quatre vues en couple", "Instantané simple", "Planche de deux instantanés", "Collage de quatre instantanés", "Grille 3 × 3", "Grille d’archives 3 × 4", "Portrait Instagram 4:5", "Bande Story 9:16", "Couverture de magazine", "Planche-contact de chambre noire", "Bande de négatifs", "Souvenir de mariage", "Fête d’anniversaire", "Souvenir de remise de diplôme", "Planche format identité ou passeport"],
+  de: ["Klassischer Streifen", "Dreierstreifen", "2 × 3-Raster", "Quadratisches Raster", "Einzelfoto", "Vertikaler Zweierstreifen", "Kino-Sechserstreifen", "Horizontaler Viererstreifen", "Life Four-Cuts", "Seoul-Viererstreifen 2 × 2", "Viererstreifen mit schwarzem Rahmen", "Viererstreifen für Paare", "Einzelnes Sofortbild", "Zwei Sofortbilder", "Sofortbildcollage mit vier Fotos", "3 × 3-Raster", "3 × 4-Archivraster", "Instagram-Porträt 4:5", "Story-Streifen 9:16", "Magazintitel", "Dunkelkammer-Kontaktbogen", "Filmnegativstreifen", "Hochzeitserinnerung", "Geburtstagsfeier", "Erinnerung an den Abschluss", "Bogen im Ausweis- oder Passfotoformat"],
+  es: ["Tira clásica", "Tira triple", "Cuadrícula 2 × 3", "Cuadrícula cuadrada", "Una foto", "Tira vertical de dos fotos", "Tira de cine de seis fotos", "Tira de cuatro horizontal", "Life Four-Cuts", "Tira Seúl 2 × 2", "Cuatro fotos con marco negro", "Tira de cuatro para parejas", "Instantánea individual", "Hoja de dos instantáneas", "Collage de cuatro instantáneas", "Cuadrícula 3 × 3", "Cuadrícula de archivo 3 × 4", "Retrato de Instagram 4:5", "Tira de historias 9:16", "Portada de revista", "Hoja de contacto de cuarto oscuro", "Tira de negativo", "Recuerdo de boda", "Fiesta de cumpleaños", "Recuerdo de graduación", "Hoja para foto de identificación o pasaporte"],
+});
+
+export function templateName(template: StudioTemplate, locale: StudioLocale) {
+  const names: Readonly<Record<string, string>> = templateNames[locale];
+  return template.isCustom || locale === "en" ? template.name : names[template.id] ?? template.name;
+}
+
+export function templateDescription(template: StudioTemplate, locale: StudioLocale) {
+  if (locale === "en" || template.isCustom) return template.description;
+  return message(catalogCopy[locale].description, {
+    name: templateName(template, locale),
+    photos: photoCountLabel(locale, template.photoCount),
+    size: template.sizeLabel,
+  });
+}
+
+export const builderCopy = defineLocaleMessages([
+  "choose", "open", "close", "customName", "name", "width", "height", "columns", "rows", "photos",
+  "radius", "margin", "gap", "apply", "invalid", "failed",
+] as const, {
+  en: ["Choose a strip, instant print, or collage for this session.", "Custom template builder", "Close custom builder", "My Custom Strip", "Name", "Width", "Height", "Columns", "Rows", "Photos", "Corner radius", "Margin", "Gap", "Create & Use Template", "Check the canvas dimensions and slot count.", "Could not save the template. Check the layout values and browser storage, then retry."],
+  id: ["Pilih strip, foto instan, atau kolase untuk sesi ini.", "Pembuat templat kustom", "Tutup pembuat templat", "Strip kustom saya", "Nama", "Lebar", "Tinggi", "Kolom", "Baris", "Foto", "Radius sudut", "Margin", "Jarak", "Buat dan pakai templat", "Periksa ukuran kanvas dan jumlah slot.", "Templat belum bisa disimpan. Periksa pengaturan tata letak dan penyimpanan browser, lalu coba lagi."],
+  ko: ["이 세션에 사용할 스트립, 즉석 사진 또는 콜라주를 선택하세요.", "사용자 지정 템플릿 만들기", "템플릿 만들기 닫기", "나만의 스트립", "이름", "너비", "높이", "열", "행", "사진 수", "모서리 반경", "여백", "간격", "템플릿 만들고 사용", "캔버스 크기와 사진 칸 수를 확인하세요.", "템플릿을 저장하지 못했습니다. 레이아웃과 브라우저 저장 공간을 확인하고 다시 시도하세요."],
+  ja: ["今回の撮影に使うストリップ、インスタント写真、コラージュを選んでください。", "カスタムテンプレートを作成", "テンプレート作成を閉じる", "自分のフォトストリップ", "名前", "幅", "高さ", "列", "行", "写真の枚数", "角の丸み", "余白", "間隔", "作成して使う", "キャンバスのサイズと写真枠の数を確認してください。", "テンプレートを保存できませんでした。レイアウトとブラウザーの空き容量を確認してから再試行してください。"],
+  zh: ["为本次拍摄选择照片条、拍立得或拼贴。", "自定义模板制作器", "关闭制作器", "我的照片条", "名称", "宽度", "高度", "列数", "行数", "照片数", "圆角半径", "边距", "间距", "创建并使用模板", "请检查画布尺寸和照片格数量。", "无法保存模板。检查版式设置和浏览器存储后再试。"],
+  fr: ["Choisissez une bande, un instantané ou un collage pour cette séance.", "Créer un modèle personnalisé", "Fermer l’éditeur de modèles", "Ma bande personnalisée", "Nom", "Largeur", "Hauteur", "Colonnes", "Lignes", "Photos", "Rayon des angles", "Marge", "Espacement", "Créer et utiliser le modèle", "Vérifiez la taille du canevas et le nombre de cases.", "Impossible d’enregistrer le modèle. Vérifiez la disposition et le stockage du navigateur, puis réessayez."],
+  de: ["Wähle für diese Sitzung einen Streifen, ein Sofortbild oder eine Collage.", "Eigene Vorlage entwerfen", "Vorlageneditor schließen", "Mein Fotostreifen", "Name", "Breite", "Höhe", "Spalten", "Zeilen", "Fotos", "Eckenradius", "Rand", "Abstand", "Vorlage erstellen und nutzen", "Prüfe Bildgröße und Anzahl der Felder.", "Die Vorlage konnte nicht gespeichert werden. Prüfe das Layout und den Browserspeicher und versuche es erneut."],
+  es: ["Elige una tira, una instantánea o un collage para esta sesión.", "Crear plantilla personalizada", "Cerrar editor de plantillas", "Mi tira personalizada", "Nombre", "Ancho", "Alto", "Columnas", "Filas", "Fotos", "Radio de esquina", "Margen", "Espacio", "Crear y usar la plantilla", "Comprueba el tamaño del lienzo y la cantidad de espacios.", "No se pudo guardar la plantilla. Revisa el diseño y el almacenamiento del navegador y vuelve a intentarlo."],
+});

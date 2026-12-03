@@ -2,8 +2,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { translations, getSystemLanguage, type Translations } from "@/lib/i18n";
 import { studioCopy, type StudioCopy } from "@/lib/studio-copy";
+import { isStudioLocale, type StudioLocale } from "@/lib/translations/locale";
 interface LanguageContextType {
-  language: string;
+  language: StudioLocale;
   setLanguage: (lang: string) => void;
   t: Translations;
   copy: StudioCopy;
@@ -12,7 +13,7 @@ const LanguageContext = createContext<LanguageContextType | undefined>(
   undefined,
 );
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState("en");
+  const [language, setLanguageState] = useState<StudioLocale>("en");
   useEffect(() => {
     let saved: string | null = null;
     try {
@@ -20,7 +21,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* Browser storage is optional for language preferences. */
     }
-    const next = saved && translations[saved] ? saved : getSystemLanguage();
+    const next = isStudioLocale(saved) ? saved : getSystemLanguage();
     const timer = setTimeout(() => setLanguageState(next), 0);
     return () => clearTimeout(timer);
   }, []);
@@ -28,7 +29,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = language;
   }, [language]);
   const setLanguage = (lang: string) => {
-    if (!translations[lang]) return;
+    if (!isStudioLocale(lang)) return;
     setLanguageState(lang);
     try {
       localStorage.setItem("photobooth-language", lang);

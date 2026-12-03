@@ -1,4 +1,6 @@
 import { loadImageCached } from "@/engine/rendering/fabric-renderer";
+import { isNeutralFilterConfig, readFilteredFrame, setFrameBlur } from "@/engine/filters/pipeline";
+import type { PhotoFilterConfig } from "@/types/studio";
 
 export interface VideoSupportInfo {
   mediaRecorderSupported: boolean;
@@ -6,7 +8,6 @@ export interface VideoSupportInfo {
   mp4Supported: boolean;
   preferredMimeType: string | null;
 }
-
 export function detectVideoCaptureSupport(): VideoSupportInfo {
   if (typeof MediaRecorder === "undefined") {
     return {
@@ -47,6 +48,7 @@ export async function recordMotionClipFromVideo(params: {
   width: number;
   height: number;
   mirror: boolean;
+  filter?: PhotoFilterConfig;
   boomerang: boolean;
   signal?: AbortSignal;
 }): Promise<{ blob: Blob; mimeType: string; extension: "webm" | "mp4" }> {
@@ -61,7 +63,8 @@ export async function recordMotionClipFromVideo(params: {
   const canvas = document.createElement("canvas");
   canvas.width = params.width;
   canvas.height = params.height;
-  const ctx = canvas.getContext("2d");
+  const filtered = !isNeutralFilterConfig(params.filter);
+  const ctx = canvas.getContext("2d", { willReadFrequently: filtered });
   if (!ctx || typeof canvas.captureStream !== "function") {
     throw new Error("Canvas stream capture unavailable in this browser.");
   }
@@ -86,10 +89,15 @@ export async function recordMotionClipFromVideo(params: {
   let rafId = 0;
   let stopped = false;
 
-  const drawLoop = () => {
+  let lastFrame = -100;
+  const drawLoop = (now: number) => {
     if (stopped) return;
+    rafId = requestAnimationFrame(drawLoop);
+    if (now - lastFrame < 1000 / 24) return;
+    lastFrame = now;
     ctx.save();
     ctx.clearRect(0, 0, params.width, params.height);
+    setFrameBlur(ctx, params.filter);
     if (params.mirror) {
       ctx.translate(params.width, 0);
       ctx.scale(-1, 1);
@@ -107,7 +115,7 @@ export async function recordMotionClipFromVideo(params: {
       dh,
     );
     ctx.restore();
-    rafId = requestAnimationFrame(drawLoop);
+    if (filtered) ctx.putImageData(readFilteredFrame(ctx, params.filter), 0, 0);
   };
 
   return new Promise((resolve, reject) => {
@@ -147,7 +155,7 @@ export async function recordMotionClipFromVideo(params: {
     };
 
     try {
-      drawLoop();
+      drawLoop(performance.now());
       recorder.start(100);
       stopTimer = setTimeout(() => {
         if (recorder.state !== "inactive") recorder.stop();

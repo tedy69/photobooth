@@ -1,129 +1,178 @@
 import { loadImageCached } from "@/engine/rendering/fabric-renderer";
+import { blobToDataUrl } from "@/storage/migration";
 import type { PhotoSegmentationConfig } from "@/types/studio";
+import type { PersonSegmenter, SegmentationStage } from "./person-segmenter";
 
-export interface SegmentationStatus {
-  stage: "idle" | "loading-model" | "processing" | "ready" | "error";
-  engine: "mediapipe" | "portrait-vignette-fallback";
-  message?: string;
-}
-
-/**
- * Applies a local radial portrait mask with edge-color weighting.
- */
-export async function processLocalBackgroundRemoval(params: {
-  src: string;
-  config: PhotoSegmentationConfig;
-  signal?: AbortSignal;
-  onStatus?: (status: SegmentationStatus) => void;
-}): Promise<{ dataUrl: string; engine: SegmentationStatus["engine"] }> {
-  const { src, config, signal, onStatus } = params;
-  onStatus?.({ stage: "processing", engine: "portrait-vignette-fallback" });
-
-  const img = await loadImageCached(src, signal);
-  if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
-
-  const width = Math.min(960, img.naturalWidth || img.width);
-  const height = Math.max(
-    1,
-    Math.round(((img.naturalHeight || img.height) / (img.naturalWidth || 1)) * width),
-  );
-
+function context(width: number, height: number, readFrequently = false) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("Canvas unavailable for segmentation.");
+  const ctx = canvas.getContext("2d", { willReadFrequently: readFrequently });
+  if (!ctx) throw new Error("Canvas unavailable");
+  return ctx;
+}
 
-  // Background layer
-  if (config.mode === "solid") {
-    ctx.fillStyle = config.color || "#f5f3ec";
-    ctx.fillRect(0, 0, width, height);
-  } else if (config.mode === "gradient") {
-    const grad = ctx.createLinearGradient(0, 0, width, height);
-    grad.addColorStop(0, config.color || "#fce7f3");
-    grad.addColorStop(1, config.secondaryColor || "#dbeafe");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-  } else if (config.mode === "blur") {
-    ctx.save();
-    ctx.filter = `blur(${Math.max(6, config.blurAmount ?? 16)}px)`;
-    ctx.drawImage(img, 0, 0, width, height);
-    ctx.restore();
+async function encode(ctx: CanvasRenderingContext2D) {
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      ctx.canvas.toBlob((value) => {
+        if (value) resolve(value);
+        else reject(new Error("Could not encode the processed photo"));
+      }, "image/png");
+    });
+    return await blobToDataUrl(blob);
+  } finally {
+    ctx.canvas.width = 0;
+    ctx.canvas.height = 0;
   }
+}
 
-  // Foreground portrait extraction canvas
-  const fgCanvas = document.createElement("canvas");
-  fgCanvas.width = width;
-  fgCanvas.height = height;
-  const fgCtx = fgCanvas.getContext("2d", { willReadFrequently: true });
-  if (!fgCtx) throw new Error("Foreground canvas unavailable.");
-  fgCtx.drawImage(img, 0, 0, width, height);
-
-  // Build soft subject alpha mask using edge-contrast + centered portrait prior
-  const fgData = fgCtx.getImageData(0, 0, width, height);
-  const pixels = fgData.data;
-  const cx = width * 0.5;
-  const cy = height * 0.45;
-  const rx = width * 0.34;
-  const ry = height * 0.44;
-  const feather = Math.max(0.08, (config.feather ?? 8) / 25);
-
-  // Estimate border background color from outer edges
-  let br = 0;
-  let bg = 0;
-  let bb = 0;
-  let borderSamples = 0;
-  for (let x = 0; x < width; x += 4) {
-    const topIdx = x * 4;
-    const botIdx = ((height - 1) * width + x) * 4;
-    br += pixels[topIdx] + pixels[botIdx];
-    bg += pixels[topIdx + 1] + pixels[botIdx + 1];
-    bb += pixels[topIdx + 2] + pixels[botIdx + 2];
-    borderSamples += 2;
-  }
-  br /= borderSamples || 1;
-  bg /= borderSamples || 1;
-  bb /= borderSamples || 1;
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = (y * width + x) * 4;
-      const dx = (x - cx) / rx;
-      const dy = (y - cy) / ry;
-      const radial = Math.sqrt(dx * dx + dy * dy);
-
-      const dr = pixels[idx] - br;
-      const dg = pixels[idx + 1] - bg;
-      const db = pixels[idx + 2] - bb;
-      const colorDist = Math.sqrt(dr * dr + dg * dg + db * db) / 441;
-
-      // Combine spatial subject prior with border color separation
-      let alpha = 1;
-      if (radial > 1.15) {
-        const edgeWeight = Math.min(1, (radial - 1.15) / feather);
-        const bgLikelihood = colorDist < 0.14 ? 1 : Math.max(0, 1 - colorDist * 2.4);
-        alpha = Math.max(0, 1 - edgeWeight * (0.45 + 0.55 * bgLikelihood));
-      } else if (radial > 0.85 && colorDist < 0.08) {
-        alpha = 0.65;
-      }
-      pixels[idx + 3] = Math.round(pixels[idx + 3] * alpha);
-    }
-  }
-  fgCtx.putImageData(fgData, 0, 0);
-
-  if (config.mode === "transparent") {
-    ctx.clearRect(0, 0, width, height);
-  }
-  ctx.drawImage(fgCanvas, 0, 0);
-
-  onStatus?.({
-    stage: "ready",
-    engine: "portrait-vignette-fallback",
-    message:
-      "Processed locally in-browser. Complex hair, low light, or busy backgrounds may show soft edges.",
-  });
+function sized(image: HTMLImageElement, maximum: number) {
+  const scale = Math.min(
+    1,
+    maximum / Math.max(image.naturalWidth, image.naturalHeight),
+  );
   return {
-    dataUrl: canvas.toDataURL("image/png"),
-    engine: "portrait-vignette-fallback",
+    width: Math.max(1, Math.round(image.naturalWidth * scale)),
+    height: Math.max(1, Math.round(image.naturalHeight * scale)),
   };
+}
+
+function drawCover(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  width: number,
+  height: number,
+) {
+  const scale = Math.max(
+    width / image.naturalWidth,
+    height / image.naturalHeight,
+  );
+  const scaledWidth = image.naturalWidth * scale;
+  const scaledHeight = image.naturalHeight * scale;
+  ctx.drawImage(
+    image,
+    (width - scaledWidth) / 2,
+    (height - scaledHeight) / 2,
+    scaledWidth,
+    scaledHeight,
+  );
+}
+
+function drawSoftened(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  width: number,
+  height: number,
+  radius: number,
+) {
+  if (
+    radius > 0 &&
+    typeof (ctx as Partial<CanvasRenderingContext2D>).filter !== "string"
+  ) {
+    const scale = 1 / Math.max(1, radius);
+    const small = context(
+      Math.max(1, Math.round(width * scale)),
+      Math.max(1, Math.round(height * scale)),
+    );
+    small.drawImage(image, 0, 0, small.canvas.width, small.canvas.height);
+    ctx.drawImage(small.canvas, 0, 0, width, height);
+    small.canvas.width = 0;
+    return;
+  }
+  ctx.save();
+  if (radius > 0) ctx.filter = `blur(${radius}px)`;
+  ctx.drawImage(image, 0, 0, width, height);
+  ctx.restore();
+}
+
+async function createMask(
+  image: HTMLImageElement,
+  segmenter: PersonSegmenter,
+  signal: AbortSignal,
+  report: (stage: SegmentationStage) => void,
+) {
+  const { width, height } = sized(image, 512);
+  const input = context(width, height, true);
+  input.drawImage(image, 0, 0, width, height);
+  const pixels = input.getImageData(0, 0, width, height);
+  input.canvas.width = 0;
+  const mask = await segmenter.segment(pixels, signal, report);
+  signal.throwIfAborted();
+  const output = context(mask.width, mask.height);
+  const rgba = output.createImageData(mask.width, mask.height);
+  for (let index = 0; index < mask.alpha.length; index++)
+    rgba.data[index * 4 + 3] = mask.alpha[index];
+  output.putImageData(rgba, 0, 0);
+  return encode(output);
+}
+
+export async function applyPersonBackground({
+  originalSrc,
+  config,
+  segmenter,
+  signal,
+  report,
+}: {
+  originalSrc: string;
+  config: PhotoSegmentationConfig;
+  segmenter: PersonSegmenter;
+  signal: AbortSignal;
+  report: (stage: SegmentationStage) => void;
+}) {
+  const image = await loadImageCached(originalSrc, signal);
+  signal.throwIfAborted();
+  const maskSrc =
+    config.maskAssetId ?? (await createMask(image, segmenter, signal, report));
+  report("processing");
+  const [mask, replacement] = await Promise.all([
+    loadImageCached(maskSrc, signal),
+    config.mode === "image" && config.backgroundSrc
+      ? loadImageCached(config.backgroundSrc, signal)
+      : undefined,
+  ]);
+  signal.throwIfAborted();
+  const { width, height } = sized(image, 2048);
+  const output = context(width, height);
+  const foreground = context(width, height);
+  try {
+    if (config.mode === "solid") {
+      output.fillStyle = config.color ?? "#f5f3ec";
+      output.fillRect(0, 0, width, height);
+    } else if (config.mode === "gradient") {
+      const gradient = output.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, config.color ?? "#f5f3ec");
+      gradient.addColorStop(1, config.secondaryColor ?? "#dbeafe");
+      output.fillStyle = gradient;
+      output.fillRect(0, 0, width, height);
+    } else if (config.mode === "blur") {
+      output.drawImage(image, 0, 0, width, height);
+      drawSoftened(
+        output,
+        image,
+        width,
+        height,
+        ((config.blurAmount ?? 16) * Math.max(width, height)) / 960,
+      );
+    } else if (replacement) {
+      drawCover(output, replacement, width, height);
+    }
+
+    drawSoftened(
+      foreground,
+      mask,
+      width,
+      height,
+      ((config.feather ?? 4) * Math.max(width, height)) / 960,
+    );
+    foreground.globalCompositeOperation = "source-in";
+    foreground.drawImage(image, 0, 0, width, height);
+    output.drawImage(foreground.canvas, 0, 0);
+    const dataUrl = await encode(output);
+    signal.throwIfAborted();
+    return { dataUrl, maskSrc };
+  } finally {
+    foreground.canvas.width = 0;
+    output.canvas.width = 0;
+  }
 }

@@ -1,3 +1,5 @@
+import type { StudioLocale } from "./translations/locale";
+
 const en = {
   supportUnavailable:
     "Form delivery is currently unavailable. Please use direct email below.",
@@ -643,7 +645,7 @@ const ko: StudioCopy = {
     capture: "사진을 촬영하지 못했습니다. 카메라를 다시 활성화한 뒤 시도하세요.",
   },
 };
-export const studioCopy: Record<string, StudioCopy> = {
+export const studioCopy: Record<StudioLocale, StudioCopy> = {
   en,
   es,
   fr,
@@ -751,6 +753,20 @@ const koActions: typeof enActions = {
   redo: "다시 실행",
 };
 
-export function getStudioActions(language: string) {
-  return language === "id" ? idActions : language === "ko" ? koActions : enActions;
+const names = Object.keys(enActions) as (keyof typeof enActions)[];
+function actions(values: readonly string[]): typeof enActions {
+  return Object.fromEntries(names.map((key, index) => [key, values[index]])) as typeof enActions;
 }
+
+const actionCopy: Record<StudioLocale, typeof enActions> = {
+  en: enActions,
+  id: idActions,
+  ko: koActions,
+  es: actions(["Importar fotos", "Importar reemplazo", "Reemplazar foto", "Reemplazar", "Mover foto", "antes", "después", "Cámara", "Resolución de cámara", "Cambiar cámara", "Ajustes de captura", "Filtro de vista previa", "Cuadrícula de tercios", "Sonidos de captura", "Flash de pantalla", "Hay una sesión sin terminar en este dispositivo.", "Reanudar borrador", "Descartar borrador", "Guardando borrador…", "Borrador guardado en este dispositivo.", "Proyecto editable guardado en este dispositivo.", "Proyectos editables", "Abrir proyecto", "Importar copia del proyecto", "Tamaño de exportación", "Tamaño original", "Alta resolución", "Guardar proyecto", "Deshacer", "Rehacer"]),
+  fr: actions(["Importer des photos", "Importer un remplacement", "Remplacer la photo", "Remplacer", "Déplacer la photo", "avant", "après", "Appareil photo", "Résolution de la caméra", "Changer de caméra", "Réglages de prise de vue", "Filtre d’aperçu", "Grille des tiers", "Sons de prise de vue", "Flash de l’écran", "Une séance inachevée est enregistrée sur cet appareil.", "Reprendre le brouillon", "Supprimer le brouillon", "Enregistrement du brouillon…", "Brouillon enregistré sur cet appareil.", "Projet modifiable enregistré sur cet appareil.", "Projets modifiables", "Ouvrir le projet", "Importer une sauvegarde", "Taille d’export", "Taille réelle", "Haute définition", "Enregistrer le projet", "Annuler", "Rétablir"]),
+  de: actions(["Fotos importieren", "Ersatzfoto importieren", "Foto ersetzen", "Ersetzen", "Foto verschieben", "nach vorn", "nach hinten", "Kameragerät", "Kameraauflösung", "Kamera wechseln", "Aufnahmeeinstellungen", "Vorschaufilter", "Drittelraster", "Aufnahmetöne", "Bildschirmblitz", "Auf diesem Gerät ist eine unvollständige Sitzung gespeichert.", "Entwurf fortsetzen", "Entwurf verwerfen", "Entwurf wird gespeichert…", "Entwurf auf diesem Gerät gespeichert.", "Bearbeitbares Projekt auf diesem Gerät gespeichert.", "Bearbeitbare Projekte", "Projekt öffnen", "Projektsicherung importieren", "Exportgröße", "Originalgröße", "Hohe Auflösung", "Projekt speichern", "Rückgängig", "Wiederholen"]),
+  ja: actions(["写真を読み込む", "差し替え写真を読み込む", "写真を差し替え", "差し替え", "写真を移動", "前へ", "後ろへ", "カメラ機器", "カメラの解像度", "カメラを切り替え", "撮影設定", "プレビューフィルター", "三分割グリッド", "撮影音", "画面フラッシュ", "この端末に未完了の撮影があります。", "下書きを再開", "下書きを破棄", "下書きを保存中…", "下書きをこの端末に保存しました。", "編集できる作品をこの端末に保存しました。", "編集できる作品", "作品を開く", "作品のバックアップを読み込む", "書き出しサイズ", "原寸", "高解像度", "作品を保存", "元に戻す", "やり直す"]),
+  zh: actions(["导入照片", "导入替换照片", "替换照片", "替换", "移动照片", "向前", "向后", "相机设备", "相机分辨率", "切换相机", "拍摄设置", "预览滤镜", "三分法网格", "拍摄声音", "屏幕闪光", "此设备上保存了未完成的拍摄。", "继续编辑草稿", "丢弃草稿", "正在保存草稿…", "草稿已保存在此设备上。", "可编辑项目已保存在此设备上。", "可编辑项目", "打开项目", "导入项目备份", "导出尺寸", "原始尺寸", "高分辨率", "保存项目", "撤销", "重做"]),
+};
+
+export const getStudioActions = (language: StudioLocale) => actionCopy[language];

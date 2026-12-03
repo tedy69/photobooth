@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { locales } from "@/lib/translations/locale";
 import {
   STUDIO_DOCUMENT_SCHEMA_VERSION,
   type EventProfile,
@@ -95,12 +96,15 @@ const photoSlotSchema = z.object({
   segmentation: z
     .object({
       enabled: z.boolean(),
-      mode: z.enum(["transparent", "blur", "solid", "gradient"]),
+      mode: z.enum(["transparent", "blur", "solid", "gradient", "image"]),
       color: z.string().optional(),
       secondaryColor: z.string().optional(),
       blurAmount: z.number().min(0).max(40).optional(),
       feather: z.number().min(0).max(20).optional(),
+      originalSrc: z.string().optional(),
       maskAssetId: z.string().optional(),
+      backgroundSrc: z.string().optional(),
+      modelVersion: z.string().optional(),
     })
     .optional(),
 });
@@ -247,6 +251,8 @@ export const studioDocumentSchema = z.object({
       text: z.string().max(120),
       showDate: z.boolean(),
       dateFormat: z.enum(["iso", "short", "long", "dot"]),
+      dateLocale: z.enum(locales).optional(),
+      dateTimeZone: z.string().max(64).optional(),
       customDate: z.string().max(60).optional(),
       fontFamily: z.string().min(1),
       color: z.string().min(1),
@@ -366,6 +372,7 @@ export const projectArchiveManifestSchema = z.object({
       byteLength: z.number().int().nonnegative(),
       originalPath: z.string().optional(),
       originalName: z.string().max(255).optional(),
+      originalMimeType: z.string().max(60).optional(),
     }),
   ),
 });

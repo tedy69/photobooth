@@ -7,6 +7,9 @@ import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import TemplateArtwork from "./template-artwork";
 import type { StudioTemplate } from "@/types/studio";
+import { useLanguage } from "@/hooks/use-language";
+import { publicCopy, photoCountLabel } from "@/lib/translations/public";
+import { templateName } from "@/lib/translations/catalog";
 
 export default function TemplateShowcase({
   templates,
@@ -14,6 +17,8 @@ export default function TemplateShowcase({
   templates: StudioTemplate[];
 }) {
   const [viewport, embla] = useEmblaCarousel({ align: "start" });
+  const { language } = useLanguage();
+  const copy = publicCopy[language];
   const [edges, setEdges] = useState({ previous: false, next: true });
   useEffect(() => {
     if (!embla) return;
@@ -33,8 +38,8 @@ export default function TemplateShowcase({
     <section className="landing-section" aria-labelledby="showcase-title">
       <div className="landing-section-top">
         <div>
-          <h2 id="showcase-title">Find your style.</h2>
-          <p>Four-cuts, instant prints, and a few playful extras.</p>
+          <h2 id="showcase-title">{copy.showcaseTitle}</h2>
+          <p>{copy.showcaseIntro}</p>
         </div>
         <div className="carousel-actions">
           <Button
@@ -43,7 +48,7 @@ export default function TemplateShowcase({
             className="size-11"
             disabled={!edges.previous}
             onClick={() => embla?.scrollPrev()}
-            aria-label="Previous templates"
+            aria-label={copy.previousTemplates}
           >
             <ArrowLeft aria-hidden="true" />
           </Button>
@@ -53,7 +58,7 @@ export default function TemplateShowcase({
             className="size-11"
             disabled={!edges.next}
             onClick={() => embla?.scrollNext()}
-            aria-label="Next templates"
+            aria-label={copy.nextTemplates}
           >
             <ArrowRight aria-hidden="true" />
           </Button>
@@ -73,10 +78,9 @@ export default function TemplateShowcase({
               </div>
               <div className="showcase-info">
                 <div>
-                  <h3>{template.name}</h3>
+                  <h3>{templateName(template, language)}</h3>
                   <p>
-                    {template.photoCount}{" "}
-                    {template.photoCount === 1 ? "photo" : "photos"} ·{" "}
+                    {photoCountLabel(language, template.photoCount)} ·{" "}
                     {template.sizeLabel}
                   </p>
                 </div>

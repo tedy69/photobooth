@@ -18,9 +18,10 @@ strip. Select **Edit photo strip** to add a filter or a sticker, then open
 **Export** to download it. The sample demo works without camera access.
 
 - **Take your own shots.** Set a countdown and use your camera, or import photos
-  from your device. Retake, replace, or reorder individual shots.
+  from your device, including HEIC and HEIF. Retake, replace, or reorder individual shots.
 - **Change the look.** Try classic strips, Korean four-cuts, film frames, and
-  collage grids. Adjust each photo and add text, stickers, or drawings.
+  collage grids. Adjust each photo, remove a portrait background, or add text,
+  stickers, and drawings.
 - **Print it or send a copy.** Export PNG, JPEG, or WebP where supported, make
   an animated GIF, or download a print PDF.
 
@@ -68,9 +69,9 @@ PORT=3020 HOSTNAME=127.0.0.1 npm start
 
 With the server running, run `npm run test:e2e` in a second terminal. Set
 `PHOTOBOOTH_URL` to test another server. The test suite simulates the camera and
-intercepts support delivery. Install Playwright WebKit and set
-`PHOTOBOOTH_BROWSER=webkit` for WebKit checks. The synthetic camera recording
-fixtures in the full suite use Chromium flags.
+intercepts support delivery. Install the matching Playwright browser and set
+`PHOTOBOOTH_BROWSER=webkit` or `PHOTOBOOTH_BROWSER=firefox` to run the shared
+workflows there. Chromium provides the synthetic camera recording fixtures.
 
 ## Self-hosting and project notes
 
@@ -81,6 +82,7 @@ offers direct email when the provider key is absent.
 
 - [Deployment and rollback](docs/deployment.md)
 - [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+- [P0 implementation and verification](docs/P0_IMPLEMENTATION_STATUS.md)
 - [Design decisions](DESIGN.md) and [redesign verification](docs/UI_REDESIGN.md)
 - [Sample photos and artwork](docs/assets.md)
 

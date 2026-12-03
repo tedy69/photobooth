@@ -2,6 +2,8 @@
 node_modules
 .next
 output
+public/local-vision
+public/local-codecs
 test-results
 playwright-report
 .remember

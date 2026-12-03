@@ -91,7 +91,7 @@ describe("composition and capture state", () => {
         { ...initialSession, photos: ["a"], retakeIndex: 0 },
         { type: "reset", templateId: "2x3" },
       ),
-    ).toEqual({ templateId: "2x3", photos: [], retakeIndex: null });
+    ).toEqual({ templateId: "2x3", photos: [], photoPresets: [], retakeIndex: null });
   });
   it("cancels a countdown before capture", async () => {
     const controller = new AbortController();

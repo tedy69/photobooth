@@ -12,6 +12,9 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { consumeStudioIntent } from "@/lib/studio-intent";
 import { useLanguage } from "@/hooks/use-language";
+import { message as localMessage } from "@/lib/translations/locale";
+import { sessionCopy } from "@/lib/translations/session";
+import { getStudioPageCopy, type StudioPageSlug } from "@/lib/translations/studio-pages";
 import { getStudioActions } from "@/lib/studio-copy";
 import { useCamera } from "@/hooks/use-camera";
 import { usePhotoGallery } from "@/hooks/use-photo-gallery";
@@ -19,10 +22,10 @@ import { toLegacyTemplate } from "@/lib/templates";
 import { getStudioTemplate } from "@/engine/composition/templates";
 import { createStudioDocument } from "@/engine/composition/document";
 import { useEditorStore } from "@/engine/history/command-history";
-import { SUPPORTED_IMPORT_MIMES } from "@/lib/import-utils";
+import { MAX_IMPORT_DIMENSION, PHOTO_IMPORT_ACCEPT } from "@/lib/import-utils";
 import { playCountdownBeep, playShutterSound } from "@/lib/audio-cues";
 import { getFilterPreset } from "@/engine/filters/presets";
-import { filterConfigToCss } from "@/engine/filters/pipeline";
+import { isNeutralFilterConfig } from "@/engine/filters/pipeline";
 import { LEGACY_GALLERY_KEY } from "@/storage/migration";
 import { useStudioDraft } from "@/hooks/use-studio-draft";
 import {
@@ -61,8 +64,6 @@ import { Button } from "@/components/ui/button";
 import StudioCommands from "@/components/studio/studio-commands";
 import StudioHeader from "@/components/studio/studio-header";
 import DraftRecovery from "@/components/studio/draft-recovery";
-import { Toaster, toast } from "sonner";
-import { useTheme } from "next-themes";
 import type {
   FilterPresetId,
   StudioDocument,
@@ -87,20 +88,20 @@ const Editor = dynamic(() => import("./editor"), {
 export default function PhotoBooth({
   demo = false,
   initialTemplateId = initialSession.templateId,
-  title,
-  intro,
+  landing,
   path,
 }: {
   demo?: boolean;
   initialTemplateId?: string;
-  title?: string;
-  intro?: string;
+  landing?: StudioPageSlug;
   path?: "/studio" | "/gallery";
 }) {
   const router = useRouter();
-  const { resolvedTheme } = useTheme();
   const { t, copy, language } = useLanguage();
+  const entry = landing ? getStudioPageCopy(language, landing) : undefined;
   const actions = getStudioActions(language);
+  const sessionLabels = sessionCopy[language];
+  const formatPercent = new Intl.NumberFormat(language, { style: "percent" });
   const [videoRef, camera] = useCamera();
   const gallery = usePhotoGallery();
   const [session, dispatch] = useReducer(sessionReducer, {
@@ -111,7 +112,8 @@ export default function PhotoBooth({
     path === "/gallery" ? "gallery" : "capture",
   );
   const [mode, setMode] = useState<"camera" | "sample">("camera");
-  const [mirror, setMirror] = useState(true);
+  const [mirrorOverride, setMirror] = useState<boolean | null>(null);
+  const mirror = mirrorOverride ?? camera.facingMode === "user";
   const [frameRate, setFrameRate] = useState<number | undefined>();
   const [timer, setTimer] = useState(3);
   const [autoInterval, setAutoInterval] = useState(5);
@@ -168,7 +170,7 @@ export default function PhotoBooth({
   } | null>(null);
   const [motion, setMotion] = useState<MotionPreview | null>(null);
   const [videoSupported, setVideoSupported] = useState(false);
-  const [motionProgress, setMotionProgress] = useState<string | null>(null);
+  const [operationProgress, setOperationProgress] = useState<string | null>(null);
   const [savingMotion, setSavingMotion] = useState(false);
   const work = useRef<AbortController | null>(null);
   const exportWork = useRef<AbortController | null>(null);
@@ -178,13 +180,11 @@ export default function PhotoBooth({
   const capturePreset = getFilterPreset(
     livePreset ?? studioTemplate.defaultTheme.defaultFilterId ?? "original",
   );
-  const liveFilter = filterConfigToCss({
-    presetId: capturePreset.id,
-    adjustments: capturePreset.adjustments,
-  });
   const complete =
     session.photos.length === template.photoCount &&
     session.retakeIndex === null;
+  const visiblePreset = complete ? getFilterPreset(session.photoPresets.at(-1) ?? capturePreset.id) : capturePreset;
+  const liveFilter = useMemo(() => ({ presetId: visiblePreset.id, adjustments: visiblePreset.adjustments }), [visiblePreset]);
   const snapshot = useMemo<WorkspaceSnapshot>(
     () => ({
       templateId: session.templateId,
@@ -196,10 +196,12 @@ export default function PhotoBooth({
         phase === "edit" ||
         (phase === "gallery" && complete && Boolean(composition)),
       capturePreset: livePreset ?? undefined,
+      photoPresets: session.photoPresets,
     }),
     [
       session.templateId,
       session.photos,
+      session.photoPresets,
       composition,
       editorSources,
       mode,
@@ -210,7 +212,7 @@ export default function PhotoBooth({
   );
   const draftId = demo
     ? "active-demo"
-    : title
+    : landing
       ? `active-${initialTemplateId}`
       : "active-studio";
   const draft = useStudioDraft(draftId, snapshot, workspaceAssets);
@@ -220,7 +222,7 @@ export default function PhotoBooth({
     setBusy(false);
     setRemaining(null);
     setFlash(false);
-    setMotionProgress(null);
+    setOperationProgress(null);
   }, []);
   useEffect(() => {
     const src = motion?.src;
@@ -389,16 +391,18 @@ export default function PhotoBooth({
     camera.stopCamera();
     const next = createStudioDocument({
       template: studioTemplate,
+      locale: language,
       photos: session.photos.map((src) => ({
         src,
         assetId: crypto.randomUUID(),
       })),
       sampleMode: session.photos.some((src) => samplePhotos.includes(src)),
     });
-    for (const photo of next.photos) {
+    for (const [index, photo] of next.photos.entries()) {
+      const preset = getFilterPreset(session.photoPresets[index] ?? capturePreset.id);
       photo.filters = {
-        presetId: capturePreset.id,
-        adjustments: { ...capturePreset.adjustments },
+        presetId: preset.id,
+        adjustments: { ...preset.adjustments },
       };
     }
     if (!composition) initDocument(next);
@@ -449,44 +453,59 @@ export default function PhotoBooth({
     work.current = controller;
     setBusy(true);
     setMessage(null);
-    const sources: string[] = [];
+    const prepared: { blob: Blob; original: File }[] = [];
     const errors: string[] = [];
+    const selected = files.slice(0, available);
+    const number = new Intl.NumberFormat(language);
     try {
       const { processImportedPhotoFile } = await import("@/lib/import-utils");
-      for (const file of files.slice(0, available)) {
+      for (const [position, file] of selected.entries()) {
         if (controller.signal.aborted) return;
+        setOperationProgress(localMessage(sessionLabels.importing, {
+          number: number.format(position + 1),
+          total: number.format(selected.length),
+        }));
         try {
-          const result = await processImportedPhotoFile(file);
-          if (controller.signal.aborted) return;
-          const src = URL.createObjectURL(result.blob);
-          workspaceAssets.registerImport(src, result.blob, file);
-          sources.push(src);
-        } catch (error) {
-          errors.push(
-            `${file.name}: ${error instanceof Error ? error.message : "Could not import this photo."}`,
+          const result = await processImportedPhotoFile(
+            file,
+            MAX_IMPORT_DIMENSION,
+            controller.signal,
           );
+          if (controller.signal.aborted) return;
+          prepared.push(result);
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          const detail = language === "en" && error instanceof Error
+            ? error.message
+            : sessionLabels.importError;
+          errors.push(`${file.name}: ${detail}`);
         }
       }
+      const sources = prepared.map(({ blob, original }) => {
+        const src = URL.createObjectURL(blob);
+        workspaceAssets.registerImport(src, blob, original);
+        return src;
+      });
       if (index === null)
         dispatch({
           type: "importMany",
           srcs: sources,
           count: slotCount,
+          preset: capturePreset.id,
         });
       else if (sources[0])
-        dispatch({ type: "replace", index, src: sources[0] });
+        dispatch({ type: "replace", index, src: sources[0], preset: capturePreset.id });
       if (sources.length && session.photos.length + sources.length >= slotCount)
         camera.stopCamera();
       if (files.length > available)
-        errors.push(
-          "Extra files were skipped because the layout has no more open slots.",
-        );
+        errors.push(sessionLabels.skipped);
     } catch {
-      errors.push("Photo import is unavailable. Please retry.");
+      errors.push(sessionLabels.importUnavailable);
     } finally {
       if (work.current === controller) {
         work.current = null;
         setBusy(false);
+        setOperationProgress(null);
         if (errors.length) {
           setImportError(errors.join(" "));
           setMessage("import");
@@ -533,7 +552,7 @@ export default function PhotoBooth({
           setMessage("capture");
           return;
         }
-        dispatch({ type: "capture", src: photo, count: template.photoCount });
+        dispatch({ type: "capture", src: photo, count: template.photoCount, preset: capturePreset.id });
         if (captureSound) playShutterSound();
         if (flashEnabled) setFlash(true);
         await delay(140, signal);
@@ -587,7 +606,7 @@ export default function PhotoBooth({
       }
       setRemaining(null);
       if (captureSound) playShutterSound();
-      const max = type === "gif" ? 480 : 720;
+      const max = type === "gif" || !isNeutralFilterConfig(liveFilter) ? 480 : 720;
       const ratio = max / Math.max(video.videoWidth, video.videoHeight);
       const width = Math.max(2, Math.round((video.videoWidth * ratio) / 2) * 2);
       const height = Math.max(
@@ -606,9 +625,10 @@ export default function PhotoBooth({
           mirror,
           signal,
           durationMs: 2000,
+          filter: liveFilter,
           fps: 8,
           onCaptureProgress: (progress) =>
-            setMotionProgress(`Capturing GIF · ${Math.round(progress * 100)}%`),
+            setOperationProgress(`Capturing GIF · ${Math.round(progress * 100)}%`),
         });
         blob = await encodeRgbaFramesToGif(frames, {
           width,
@@ -618,14 +638,14 @@ export default function PhotoBooth({
           playbackMode: "loop",
           signal,
           onProgress: (progress) =>
-            setMotionProgress(`Preparing GIF · ${Math.round(progress * 100)}%`),
+            setOperationProgress(localMessage(sessionLabels.encoding, { progress: formatPercent.format(progress) })),
         });
         format = "gif";
       } else {
         const { recordMotionClipFromVideo } = await import(
           "@/engine/animation/motion-capture"
         );
-        setMotionProgress("Recording a 3-second clip…");
+        setOperationProgress(sessionLabels.recording);
         const result = await recordMotionClipFromVideo({
           video,
           width,
@@ -633,6 +653,7 @@ export default function PhotoBooth({
           mirror,
           signal,
           durationMs: 3000,
+          filter: liveFilter,
           boomerang: false,
         });
         blob = result.blob;
@@ -664,7 +685,7 @@ export default function PhotoBooth({
         width: motion.width,
         height: motion.height,
         kind: motion.format === "gif" ? "gif" : "video",
-        title: motion.format === "gif" ? "Camera GIF" : "Motion clip",
+        title: motion.format === "gif" ? sessionLabels.cameraGif : sessionLabels.clip,
       });
       if (saved) setMessage("saved");
       else setMessage("export");
@@ -758,7 +779,7 @@ export default function PhotoBooth({
         const { createAnimatedGifFromPhotos } = await import(
           "@/engine/animation/gif-encoder"
         );
-        blob = await createAnimatedGifFromPhotos(session.photos, {
+        blob = await createAnimatedGifFromPhotos(composition.photos, {
           width: 480,
           height: 480,
           quality: "standard",
@@ -818,6 +839,7 @@ export default function PhotoBooth({
       type: "restore",
       templateId: workspace.templateId,
       photos: workspace.photos,
+      photoPresets: workspace.photoPresets ?? workspace.document?.photos.map((photo) => photo.filters.presetId),
     });
     setEditorSources(workspace.editorSources);
     if (workspace.document) initDocument(workspace.document);
@@ -852,11 +874,10 @@ export default function PhotoBooth({
         thumbnail,
       );
       setProjectMessage({ text: actions.projectSaved });
-      toast.success("Project saved");
       void gallery.load();
     } catch {
       setProjectMessage({
-        text: "Could not save the project. Check browser storage, then retry.",
+        text: sessionLabels.saveError,
         error: true,
       });
     } finally {
@@ -892,12 +913,12 @@ export default function PhotoBooth({
         setCustomTemplates((items) => [...items, template]);
       }
       applyWorkspace(result.snapshot);
-      setProjectMessage({ text: "Project imported and saved on this device." });
+      setProjectMessage({ text: sessionLabels.archiveImported });
       void gallery.load();
     } catch (error) {
-      const detail = error instanceof Error ? error.message.split("\n")[0] : "";
+      const detail = language === "en" && error instanceof Error ? error.message.split("\n")[0].slice(0, 180) : "";
       setProjectMessage({
-        text: `Could not import the project. ${detail.slice(0, 180)}`,
+        text: `${sessionLabels.archiveError} ${detail}`.trim(),
         error: true,
       });
     } finally {
@@ -921,7 +942,7 @@ export default function PhotoBooth({
       );
     } catch {
       setProjectMessage({
-        text: "Could not open this project. Its saved data is still on this device.",
+        text: sessionLabels.openError,
         error: true,
       });
     } finally {
@@ -1004,19 +1025,14 @@ export default function PhotoBooth({
     session.retakeIndex !== null
       ? t.retake
       : captureKind === "strip"
-        ? "Capture photo strip"
+        ? sessionLabels.strip
         : cameraReady && captureKind === "gif"
-          ? "Capture GIF"
+          ? sessionLabels.gif
           : cameraReady && captureKind === "video"
-            ? "Record video"
+            ? sessionLabels.video
             : t.takePhoto;
   return (
     <div className="studio-shell" data-phase={phase}>
-      <Toaster
-        theme={resolvedTheme === "dark" ? "dark" : "light"}
-        position="bottom-right"
-        visibleToasts={2}
-      />
       <StudioHeader
         phase={phase}
         title={
@@ -1026,10 +1042,10 @@ export default function PhotoBooth({
               : copy.editTitle
             : phase === "gallery"
               ? t.gallery
-              : (title ?? (path ? copy.studio : copy.headline))
+              : (entry?.title ?? (path ? copy.studio : copy.headline))
         }
         description={
-          phase === "capture" ? (demo ? copy.demoIntro : intro) : undefined
+          phase === "capture" ? (demo ? copy.demoIntro : entry?.intro) : undefined
         }
         galleryCount={gallery.galleryTotal}
         onStudio={returnToStudio}
@@ -1170,6 +1186,8 @@ export default function PhotoBooth({
               captured={complete ? session.photos.at(-1) : undefined}
               flash={flash}
               grid={showGrid}
+              frame={camera.negotiatedResolution}
+              cropSlot={studioTemplate.geometry.slots[session.retakeIndex ?? Math.min(session.photos.length, template.photoCount - 1)]}
               mirror={mirror}
               filter={liveFilter}
               remaining={remaining}
@@ -1327,28 +1345,28 @@ export default function PhotoBooth({
             hidden
             type="file"
             ref={importInput}
-            accept={SUPPORTED_IMPORT_MIMES.join(",")}
+            accept={PHOTO_IMPORT_ACCEPT}
             onChange={(event) => {
               const files = Array.from(event.currentTarget.files ?? []);
               event.currentTarget.value = "";
               void importPhotos(files, replacementIndex.current);
             }}
           />
-          {motionProgress && (
+          {operationProgress && (
             <p className="quiet-note" role="status">
-              {motionProgress}
+              {operationProgress}
             </p>
           )}
           {motion && (
-            <section className="motion-preview" aria-label="Recorded clip">
+            <section className="motion-preview" aria-label={sessionLabels.clip}>
               {motion.format === "gif" ? (
-                <img src={motion.src} alt="Recorded camera GIF" />
+                <img src={motion.src} alt={sessionLabels.recordedGif} />
               ) : (
                 <video
                   src={motion.src}
                   controls
                   playsInline
-                  aria-label="Recorded clip"
+                  aria-label={sessionLabels.clip}
                 />
               )}
               <div className="action-row">
@@ -1477,7 +1495,7 @@ export default function PhotoBooth({
           onImport={(file) => {
             if (session.photos.length)
               setDialog({
-                message: "Import this project and replace the current session?",
+                message: sessionLabels.replaceWithArchive,
                 action: () => void openArchive(file),
               });
             else void openArchive(file);
@@ -1485,7 +1503,7 @@ export default function PhotoBooth({
           onOpen={(project) => {
             if (session.photos.length)
               setDialog({
-                message: "Open this project and replace the current session?",
+                message: sessionLabels.replaceWithProject,
                 action: () => void openProject(project),
               });
             else void openProject(project);

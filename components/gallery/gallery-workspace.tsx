@@ -17,6 +17,9 @@ import {
 import { useLanguage } from "@/hooks/use-language";
 import type { GalleryPhoto, usePhotoGallery } from "@/hooks/use-photo-gallery";
 import { getStudioActions } from "@/lib/studio-copy";
+import { galleryCopy } from "@/lib/translations/gallery";
+import { message } from "@/lib/translations/locale";
+import { publicCopy } from "@/lib/translations/public";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -77,7 +80,8 @@ function PhotoViewer({
   canNext: boolean;
   canPrevious: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, language, copy } = useLanguage();
+  const labels = galleryCopy[language];
   const [zoom, setZoom] = useState(false);
   return (
     <Dialog
@@ -87,6 +91,7 @@ function PhotoViewer({
       }}
     >
       <DialogContent
+        closeLabel={copy.close}
         className="gallery-viewer sm:max-w-[min(94vw,1120px)]"
         onKeyDown={(event) => {
           if (event.key === "ArrowLeft" && canPrevious) step(-1);
@@ -95,7 +100,7 @@ function PhotoViewer({
       >
         <DialogTitle>{photo.title}</DialogTitle>
         <DialogDescription className="sr-only">
-          Browse saved media. Use the arrow keys for previous or next.
+          {labels.viewer}
         </DialogDescription>
         <div className="viewer-art" data-zoom={zoom}>
           {photo.kind === "video" ? (
@@ -116,7 +121,7 @@ function PhotoViewer({
               className="size-11"
               variant="outline"
               disabled={!canPrevious}
-              aria-label="Previous photo"
+              aria-label={labels.previous}
               onClick={() => step(-1)}
             >
               <ChevronLeft />
@@ -126,7 +131,7 @@ function PhotoViewer({
               className="size-11"
               variant="outline"
               disabled={!canNext}
-              aria-label="Next photo"
+              aria-label={labels.next}
               onClick={() => step(1)}
             >
               <ChevronRight />
@@ -138,7 +143,7 @@ function PhotoViewer({
                 variant="outline"
                 size="icon"
                 className="size-11"
-                aria-label="Zoom image"
+                aria-label={labels.zoom}
                 aria-pressed={zoom}
                 onClick={() => setZoom(!zoom)}
               >
@@ -175,6 +180,7 @@ export default function GalleryWorkspace({
 }) {
   const { t, copy, language } = useLanguage();
   const actions = getStudioActions(language);
+  const labels = galleryCopy[language];
   const input = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<GalleryTab>("all");
   const [query, setQuery] = useState("");
@@ -199,11 +205,11 @@ export default function GalleryWorkspace({
   const selected = photos[selectedIndex];
   const migration = gallery.migrationReport;
   const tabs: Array<[GalleryTab, string]> = [
-    ["all", "All"],
-    ["projects", "Projects"],
-    ["photos", "Photos"],
-    ["favorites", "Favorites"],
-    ["motion", "Motion"],
+    ["all", labels.all],
+    ["projects", labels.projects],
+    ["photos", labels.photos],
+    ["favorites", labels.favorites],
+    ["motion", labels.motion],
   ];
   return (
     <section className="gallery-panel library-workspace" aria-label={t.gallery}>
@@ -221,7 +227,7 @@ export default function GalleryWorkspace({
       <div className="library-tools">
         <div
           role="group"
-          aria-label="Library filter"
+          aria-label={labels.filter}
           className="flex flex-wrap gap-1"
         >
           {tabs.map(([value, label]) => (
@@ -270,27 +276,24 @@ export default function GalleryWorkspace({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search saved photos"
-            aria-label="Search saved photos"
+            placeholder={labels.searchField}
+            aria-label={labels.searchField}
           />
           <Button type="submit" variant="outline" className="h-11">
             <Search aria-hidden="true" />
-            Search
+            {labels.search}
           </Button>
         </form>
       )}
       {(migration?.status === "partial" || migration?.status === "failed") && (
         <div className="feedback error" role="alert">
-          <p>
-            Some legacy photos could not be moved. The original gallery data is
-            still in this browser.
-          </p>
+          <p>{labels.migration}</p>
           {migration.errors.slice(0, 3).map((error) => (
             <p key={error}>{error}</p>
           ))}
           <div className="flex flex-wrap gap-2">
             <Button onClick={onLegacyBackup} variant="outline">
-              Download legacy gallery data
+              {labels.backup}
             </Button>
             <Button variant="outline" onClick={() => void gallery.load()}>
               {copy.storageRetry}
@@ -319,7 +322,7 @@ export default function GalleryWorkspace({
           </span>
           <h2>
             {gallery.galleryTotal || gallery.projects.length
-              ? "No items in this view."
+              ? labels.emptyView
               : language === "en"
                 ? "Room for good memories."
                 : t.galleryEmpty}
@@ -328,7 +331,7 @@ export default function GalleryWorkspace({
             <>
               <p>{copy.emptyHelp}</p>
               <Button className="h-11" onClick={onReturn}>
-                {language === "en" ? "Start Photobooth" : copy.studio}
+                {publicCopy[language].start}
               </Button>
             </>
           )}
@@ -340,7 +343,7 @@ export default function GalleryWorkspace({
             aria-labelledby="library-photos-heading"
           >
             <h2 id="library-photos-heading">
-              {language === "en" ? "Saved photos" : t.photos}
+              {labels.saved}
             </h2>
             <div className="gallery-grid">
               {photos.map((photo) => (
@@ -389,7 +392,7 @@ export default function GalleryWorkspace({
                           variant="ghost"
                           size="icon"
                           className="size-11"
-                          aria-label="Photo actions"
+                          aria-label={labels.photoActions}
                         >
                           <Ellipsis aria-hidden="true" />
                         </Button>
@@ -399,9 +402,7 @@ export default function GalleryWorkspace({
                           onSelect={() => void gallery.toggleFavorite(photo.id)}
                         >
                           <Star aria-hidden="true" />
-                          {photo.favorite
-                            ? "Remove from favorites"
-                            : "Favorite"}
+                          {photo.favorite ? labels.unfavorite : labels.favorite}
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => downloadPhoto(photo)}>
                           {t.download}
@@ -433,7 +434,7 @@ export default function GalleryWorkspace({
             className="mt-5 h-11"
             onClick={() => void gallery.loadMore()}
           >
-            Load more photos
+            {labels.loadMore}
           </Button>
         )}
       {projects.length > 0 && (
@@ -462,7 +463,7 @@ export default function GalleryWorkspace({
                         variant="ghost"
                         size="icon"
                         className="size-11"
-                        aria-label={`Actions for ${project.name}`}
+                        aria-label={message(labels.projectActions, { name: project.name })}
                       >
                         <Ellipsis aria-hidden="true" />
                       </Button>
@@ -472,7 +473,7 @@ export default function GalleryWorkspace({
                         variant="destructive"
                         onSelect={() =>
                           onConfirm(
-                            "Delete this saved project?",
+                            labels.deleteProject,
                             () => void gallery.removeProject(project.id),
                           )
                         }
@@ -489,13 +490,9 @@ export default function GalleryWorkspace({
       )}
       {gallery.quotaInfo && (
         <details className="gallery-storage">
-          <summary>Browser storage</summary>
+          <summary>{labels.storage}</summary>
           <p>
-            {(gallery.quotaInfo.usageBytes / 1024 ** 2).toLocaleString(
-              language,
-              { maximumFractionDigits: 1 },
-            )}{" "}
-            MB used for this site.
+            {message(labels.usage, { amount: (gallery.quotaInfo.usageBytes / 1024 ** 2).toLocaleString(language, { maximumFractionDigits: 1 }) })}
           </p>
           <Button
             className="my-3"
@@ -506,16 +503,16 @@ export default function GalleryWorkspace({
                 .then((count) =>
                   setStorageFeedback(
                     count
-                      ? `Removed ${count} unused file${count === 1 ? "" : "s"}.`
-                      : "No unused files found.",
+                      ? message(labels.cleaned, { count: new Intl.NumberFormat(language).format(count) })
+                      : labels.clean,
                   ),
                 )
                 .catch(() =>
-                  setStorageFeedback("Could not clean up browser storage."),
+                  setStorageFeedback(labels.cleanError),
                 );
             }}
           >
-            Clean up unused files
+            {labels.cleanup}
           </Button>
           <p aria-live="polite">{storageFeedback}</p>
         </details>
